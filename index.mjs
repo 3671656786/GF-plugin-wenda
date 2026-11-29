@@ -21,7 +21,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.4.1";
+  return "1.4.2";
 }
 
 function getConfig(n) {
@@ -222,6 +222,33 @@ function q(n, e) {
 function Bn(n, e, t, r) {
   const o = A(k(n, e, t));
   if (Object.prototype.hasOwnProperty.call(o, r)) return o[r];
+}
+
+/**
+ * 全局查重（v1.4.2）：扫描所有范围 / 所有问答类型，找出完全相同的问题。
+ * 返回 { 范围, 类型, 答案 } 或 null。用于阻止重复问题导致命中错乱。
+ */
+function 查重问题(n, 问题, 当前范围, 当前类型) {
+  const 词 = String(问题 ?? '');
+  if (!词.trim()) return null;
+  const 类型表 = ["精准", "模糊", "延时精准", "延时模糊", "延时毫秒精准", "延时毫秒模糊"];
+  const 根目录 = d.join(Q(n), J);
+  const 范围表 = ["全局", "私聊"];
+  try {
+    if (w.existsSync(根目录)) for (const f of w.readdirSync(根目录, { withFileTypes: true })) {
+      if (f.isDirectory() && f.name !== "图片数据") 范围表.push(f.name);
+    }
+  } catch { /* 读不到目录就只查内置范围 */ }
+  const 去重 = [...new Set(范围表)];
+  for (const 范 of 去重) for (const 类 of 类型表) {
+    const o = A(k(n, 范, 类));
+    if (Object.prototype.hasOwnProperty.call(o, 词)) return { 范围: 范, 类型: 类, 答案: o[词] };
+  }
+  return null;
+}
+
+function 查重提示(命中) {
+  return `问题「${F(命中.范围)} · ${命中.类型}」中已经存在完全相同的问题，不支持重复添加；如需修改请先删除原来的。`;
 }
 
 function qn(n, e, t, r, o) {
@@ -1194,26 +1221,19 @@ function CeDelay(n) {
     ]),
     "",
     灰块([
-      `**1 个答案** ${蓝链([
-        ["添加延时毫秒精准问答#问题#答案1#1000", "精准"],
-        ["添加延时毫秒模糊问答#问题#答案1#1000", "模糊"],
-      ])}`,
-      `**2 个答案** ${蓝链([
-        ["添加延时毫秒精准问答#问题#答案1#答案2#1000#1000", "精准"],
-        ["添加延时毫秒模糊问答#问题#答案1#答案2#1000#1000", "模糊"],
-      ])}`,
-      `**3 个答案** ${蓝链([
-        ["添加延时毫秒精准问答#问题#答案1#答案2#答案3#1000#1000", "精准"],
-        ["添加延时毫秒模糊问答#问题#答案1#答案2#答案3#1000#1000", "模糊"],
-      ])}`,
-      `**4 个答案** ${蓝链([
-        ["添加延时毫秒精准问答#问题#答案1#答案2#答案3#答案4#1000#1000", "精准"],
-        ["添加延时毫秒模糊问答#问题#答案1#答案2#答案3#答案4#1000#1000", "模糊"],
-      ])}`,
-      `**5 个答案** ${蓝链([
-        ["添加延时毫秒精准问答#问题#答案1#答案2#答案3#答案4#答案5#1000#1000", "精准"],
-        ["添加延时毫秒模糊问答#问题#答案1#答案2#答案3#答案4#答案5#1000#1000", "模糊"],
-      ])}`,
+      "**秒版**（延迟单位：秒）",
+      `1 个 ${蓝链([["添加延时精准问答#问题#答案1#1", "精准"], ["添加延时模糊问答#问题#答案1#1", "模糊"]])}`,
+      `2 个 ${蓝链([["添加延时精准问答#问题#答案1#答案2#1#1", "精准"], ["添加延时模糊问答#问题#答案1#答案2#1#1", "模糊"]])}`,
+      `3 个 ${蓝链([["添加延时精准问答#问题#答案1#答案2#答案3#1#1", "精准"], ["添加延时模糊问答#问题#答案1#答案2#答案3#1#1", "模糊"]])}`,
+      `4 个 ${蓝链([["添加延时精准问答#问题#答案1#答案2#答案3#答案4#1#1", "精准"], ["添加延时模糊问答#问题#答案1#答案2#答案3#答案4#1#1", "模糊"]])}`,
+      `5 个 ${蓝链([["添加延时精准问答#问题#答案1#答案2#答案3#答案4#答案5#1#1", "精准"], ["添加延时模糊问答#问题#答案1#答案2#答案3#答案4#答案5#1#1", "模糊"]])}`,
+      "",
+      "**毫秒版**（延迟单位：毫秒）",
+      `1 个 ${蓝链([["添加延时毫秒精准问答#问题#答案1#1000", "精准"], ["添加延时毫秒模糊问答#问题#答案1#1000", "模糊"]])}`,
+      `2 个 ${蓝链([["添加延时毫秒精准问答#问题#答案1#答案2#1000#1000", "精准"], ["添加延时毫秒模糊问答#问题#答案1#答案2#1000#1000", "模糊"]])}`,
+      `3 个 ${蓝链([["添加延时毫秒精准问答#问题#答案1#答案2#答案3#1000#1000", "精准"], ["添加延时毫秒模糊问答#问题#答案1#答案2#答案3#1000#1000", "模糊"]])}`,
+      `4 个 ${蓝链([["添加延时毫秒精准问答#问题#答案1#答案2#答案3#答案4#1000#1000", "精准"], ["添加延时毫秒模糊问答#问题#答案1#答案2#答案3#答案4#1000#1000", "模糊"]])}`,
+      `5 个 ${蓝链([["添加延时毫秒精准问答#问题#答案1#答案2#答案3#答案4#答案5#1000#1000", "精准"], ["添加延时毫秒模糊问答#问题#答案1#答案2#答案3#答案4#答案5#1000#1000", "模糊"]])}`,
     ]),
     "",
     分区("单条艾特控制"),
@@ -1365,7 +1385,8 @@ async function fn(n, e, t, r, o, i, s, c, delay = 0, atOverride = undefined) {
     if (at === undefined) { const parsed = parseAtSuffix(answer); answer = parsed.content; at = parsed.at; }
     const a = await Je(n, e, s, answer);
     if (a.ok === !1) return await _(n, t, e, 反馈("添加失败", [a.error])), !0;
-    if (Bn(n, i, fileSuffix, s) != null) return await _(n, t, e, 反馈("添加失败", [`【${F(i)}${fileSuffix}问答】中已存在该词语，如需修改请先删除。`])), !0;
+    const 重复 = 查重问题(n, s, i, fileSuffix);
+    if (重复 != null) return await _(n, t, e, 反馈("添加失败 · 问题重复", [查重提示(重复)])), !0;
     let finalContent = a.content;
     if (delay > 0) finalContent = `${finalContent}\u0000${delay}`;
     if (at !== undefined) finalContent = `${finalContent}\u0001at=${at ? 1 : 0}`;
@@ -1387,7 +1408,8 @@ async function fnMs(n, e, t, r, o, i, s, c, delayMs = 0, atOverride = undefined)
     if (at === undefined) { const parsed = parseAtSuffix(answer); answer = parsed.content; at = parsed.at; }
     const a = await Je(n, e, s, answer);
     if (a.ok === !1) return await _(n, t, e, 反馈("添加失败", [a.error])), !0;
-    if (Bn(n, i, fileSuffix, s) != null) return await _(n, t, e, 反馈("添加失败", [`【${F(i)}${fileSuffix}问答】中已存在该词语，如需修改请先删除。`])), !0;
+    const 重复 = 查重问题(n, s, i, fileSuffix);
+    if (重复 != null) return await _(n, t, e, 反馈("添加失败 · 问题重复", [查重提示(重复)])), !0;
     let finalContent = a.content;
     if (delayMs > 0) finalContent = `${finalContent}\u0000${delayMs}`;
     if (at !== undefined) finalContent = `${finalContent}\u0001at=${at ? 1 : 0}`;
@@ -1462,7 +1484,8 @@ async function fnDelay(n, e, t, r, o, i, s, 答案组, 首延迟, 间隔, atOver
     const 被艾特 = 取被艾特者(e, 答组.join(' '));
     const 人 = 被艾特.join(',');
     if (!清洗.some((x) => x.trim()) && !人) return await _(n, t, e, 反馈("添加失败", ["答案不能为空～文字或图片至少要有一样哦"])), !0;
-    if (Bn(n, i, fileSuffix, s) != null) return await _(n, t, e, 反馈("添加失败", [`【${F(i)}${fileSuffix}问答】中已存在该词语，如需修改请先删除。`])), !0;
+    const 重复 = 查重问题(n, s, i, fileSuffix);
+    if (重复 != null) return await _(n, t, e, 反馈("添加失败 · 问题重复", [查重提示(重复)])), !0;
     let finalContent = 清洗.join(多答分隔);
     finalContent = `${finalContent}\u0000${首延迟}${延迟分隔}${间隔}`;
     if (at !== undefined) finalContent = `${finalContent}\u0001at=${at ? 1 : 0}`;
