@@ -77,12 +77,6 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 .qa-admin .toast.show{opacity:1;transform:translate(-50%) translateY(0)}
 .qa-admin .toast.err{background:#7f1d1dc7}
 .qa-admin .mobile-tabbar{display:none}
-.qa-admin .login-wrap{margin:auto;width:min(400px,94vw);padding:20px}
-.qa-admin .login-card{background:#ffffff5c;border:1px solid rgba(255,255,255,.45);border-radius:1.25rem;padding:24px;backdrop-filter:blur(18px);box-shadow:0 18px 40px #0f172a2e}
-.qa-admin .login-card h2{margin:0 0 6px;font-size:1.25rem;color:var(--heading)}
-.qa-admin .login-card p{margin:0 0 18px;font-size:12px;color:var(--muted)}
-.qa-admin .login-card input{width:100%;margin-bottom:12px}
-.qa-admin .login-card .btn{width:100%}
 /* ============ 响应式：大屏 / 平板横竖屏 / 手机 ============
    >1280 桌面：4 列统计 + 双列面板 + 220px 侧栏
    821–1280 平板横屏 / 小笔记本：2 列统计 + 双列面板（窄时单列）
@@ -118,7 +112,6 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
   .qa-admin .modal{padding:16px;max-height:90vh;width:96vw}
   .qa-admin .modal .row>label,.qa-admin .modal .row>input,.qa-admin .modal .row>select{flex:1 1 100%}
   .qa-admin .toast{font-size:14px;max-width:92vw}
-  .qa-login-root .login-wrap{min-height:100vh;align-items:center}
 }
 @media(max-width:600px){
   .qa-admin .stats{grid-template-columns:minmax(0,1fr)}
@@ -139,7 +132,18 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
   .qa-admin .mobile-tab{padding:.35rem .2rem;min-height:38px}
   .qa-admin .main{padding-left:16px;padding-right:16px}
 }
-.qa-login-root{display:flex;min-height:100vh;color:var(--text,#0f172a);font-family:"Manrope","PingFang SC","Microsoft YaHei",sans-serif;background:radial-gradient(900px 520px at 8% -6%,rgba(45,212,191,.28),transparent 55%),linear-gradient(155deg,#e0f2fe,#ecfeff 42%,#e0f7f4)}`;
+.qa-login-root{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;box-sizing:border-box;color:#0f172a;font:14px/1.55 "Manrope","PingFang SC","Microsoft YaHei",sans-serif;background:radial-gradient(900px 520px at 8% -6%,rgba(45,212,191,.28),transparent 55%),radial-gradient(760px 460px at 98% 2%,rgba(56,189,248,.18),transparent 52%),linear-gradient(155deg,#e0f2fe,#ecfeff 42%,#e0f7f4)}
+.qa-login-root .login-center{width:min(400px,100%);margin:auto}
+.qa-login-root .login-card{box-sizing:border-box;width:100%;background:#ffffff5c;border:1px solid rgba(255,255,255,.45);border-radius:1.25rem;padding:24px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 18px 40px #0f172a2e}
+.qa-login-root .login-card h2{margin:0 0 6px;font-size:1.25rem;font-weight:800;color:#1e293b}
+.qa-login-root .login-card p{margin:0 0 18px;font-size:12px;color:#64748b}
+.qa-login-root .login-card input{display:block;width:100%;box-sizing:border-box;margin-bottom:12px;min-height:44px;padding:9px 10px;border:1px solid rgba(255,255,255,.45);border-radius:10px;background:#fff3;font-size:16px;color:#0f172a;outline:none}
+.qa-login-root .login-card input:focus{box-shadow:0 0 0 2px #14b8a647}
+.qa-login-root .login-card .btn{display:block;width:100%;min-height:44px;border:0;border-radius:10px;background:linear-gradient(135deg,#0f766e,#0d9488);color:#fff;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 8px 20px #0f766e47}
+.qa-login-root .login-card .btn:disabled{opacity:.5;cursor:not-allowed}
+.qa-login-root .toast{position:fixed;left:50%;top:max(16px,env(safe-area-inset-top,0px));transform:translate(-50%) translateY(-8px);z-index:90;background:#0b1220c7;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .22s,transform .22s;max-width:min(90vw,360px);text-align:center}
+.qa-login-root .toast.show{opacity:1;transform:translate(-50%) translateY(0)}
+.qa-login-root .toast.err{background:#7f1d1dc7}`;
 
 function 注入样式() {
   if (document.getElementById('qa-admin-style')) return;
@@ -353,9 +357,10 @@ export default function WendaConsole(props) {
   const 页面标题 = (页签项.find(x => x[0] === 页签) || [])[2] || '概览';
 
   if (!已登录) {
+    // 登录页独立布局：不要复用 .qa-admin（它是 display:flex + height:100% + overflow:hidden，
+    // 会把卡片挤到角落）。用 flex 居中容器，卡片自身定宽。
     return h('div', { className: 'qa-login-root' },
-      h('style', null, CSS),
-      h('div', { className: 'qa-admin login-wrap', style: { display: 'flex', alignItems: 'center', minHeight: '100vh' } },
+      h('div', { className: 'login-center' },
         h('div', { className: 'login-card' },
           h('h2', null, '💬 问答系统 · 控制台'),
           h('p', null, `初始密码 ${默认密码 ? '12345678' : '已修改'}，登录后请尽快更新。`),
