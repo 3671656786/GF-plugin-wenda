@@ -21,7 +21,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.3.10";
+  return "1.4.0";
 }
 
 function getConfig(n) {
@@ -792,10 +792,12 @@ async function Se(n, e) {
   return o;
 }
 
+// 多答案延时问答存储：答案之间用 \u0003 分隔；延迟字段为「首延迟\u0004答案间隔」
+const 多答分隔 = '\u0003', 延迟分隔 = '\u0004';
 function parseStoredEntry(raw) {
   if (raw == null) return null;
   let at = undefined;
-  let mention = "";
+  let mention = '';
   let content = String(raw);
   // \u0002mention=<openid>：记录添加这条问答时被 @ 的用户，回复时据此生成艾特
   const mIdx = content.lastIndexOf('\u0002mention=');
@@ -803,19 +805,25 @@ function parseStoredEntry(raw) {
   const atIdx = content.lastIndexOf('\u0001at=');
   if (atIdx >= 0) { const flag = content.slice(atIdx + 4); at = flag === '1'; content = content.slice(0, atIdx); }
   const parts = content.split('\u0000');
-  const answer = parts[0] || '';
-  const delay = parseInt(parts[1] || '0', 10) || 0;
-  return { answer, delay, at, mention };
+  const answerField = parts[0] || '';
+  const delayField = parts[1] || '0';
+  // 多答案：answers = 按 \u0003 拆开的全部答案；gap = 答案之间的延迟
+  const answers = answerField.includes(多答分隔) ? answerField.split(多答分隔) : [];
+  const delayParts = delayField.split(延迟分隔);
+  const delay = parseInt(delayParts[0], 10) || 0;
+  const gap = delayParts.length > 1 ? (parseInt(delayParts[1], 10) || 0) : 0;
+  return { answer: answers[0] || answerField, delay, at, mention, answers, gap };
 }
 
 function $e(n, e) {
   if (!e) return null;
-  if (n.精准[e]) { const p = parseStoredEntry(n.精准[e]); return { type: "精准", answer: p.answer, delay: 0, at: p.at, mention: p.mention }; }
-  for (const t of Object.keys(n.模糊)) if (t && e.includes(t)) { const p = parseStoredEntry(n.模糊[t]); return { type: "模糊", answer: p.answer, delay: 0, at: p.at, mention: p.mention }; }
-  if (n.延时精准[e]) { const p = parseStoredEntry(n.延时精准[e]); return { type: "延时精准", answer: p.answer, delay: p.delay * 1000, at: p.at, mention: p.mention }; }
-  for (const t of Object.keys(n.延时模糊)) if (t && e.includes(t)) { const p = parseStoredEntry(n.延时模糊[t]); return { type: "延时模糊", answer: p.answer, delay: p.delay * 1000, at: p.at, mention: p.mention }; }
-  if (n.延时毫秒精准[e]) { const p = parseStoredEntry(n.延时毫秒精准[e]); return { type: "延时毫秒精准", answer: p.answer, delay: p.delay, at: p.at, mention: p.mention }; }
-  for (const t of Object.keys(n.延时毫秒模糊)) if (t && e.includes(t)) { const p = parseStoredEntry(n.延时毫秒模糊[t]); return { type: "延时毫秒模糊", answer: p.answer, delay: p.delay, at: p.at, mention: p.mention }; }
+  const 组 = (p) => ({ answer: p.answer, delay: 0, at: p.at, mention: p.mention, answers: p.answers, gap: p.gap });
+  if (n.精准[e]) return { type: "精准", ...组(parseStoredEntry(n.精准[e])) };
+  for (const t of Object.keys(n.模糊)) if (t && e.includes(t)) return { type: "模糊", ...组(parseStoredEntry(n.模糊[t])) };
+  if (n.延时精准[e]) { const p = parseStoredEntry(n.延时精准[e]); return { type: "延时精准", answer: p.answer, delay: p.delay * 1000, at: p.at, mention: p.mention, answers: p.answers, gap: p.gap }; }
+  for (const t of Object.keys(n.延时模糊)) if (t && e.includes(t)) { const p = parseStoredEntry(n.延时模糊[t]); return { type: "延时模糊", answer: p.answer, delay: p.delay * 1000, at: p.at, mention: p.mention, answers: p.answers, gap: p.gap }; }
+  if (n.延时毫秒精准[e]) { const p = parseStoredEntry(n.延时毫秒精准[e]); return { type: "延时毫秒精准", answer: p.answer, delay: p.delay, at: p.at, mention: p.mention, answers: p.answers, gap: p.gap }; }
+  for (const t of Object.keys(n.延时毫秒模糊)) if (t && e.includes(t)) { const p = parseStoredEntry(n.延时毫秒模糊[t]); return { type: "延时毫秒模糊", answer: p.answer, delay: p.delay, at: p.at, mention: p.mention, answers: p.answers, gap: p.gap }; }
   return null;
 }
 
@@ -1362,6 +1370,75 @@ async function fnMs(n, e, t, r, o, i, s, c, delayMs = 0, atOverride = undefined)
   return r === "删除" ? s ? Nn(n, i, fileSuffix, s) ? (await _(n, t, e, 反馈(`已删除 ${F(i)}${fileSuffix}问答`, [`问题：\`${s}\``])), !0) : (await _(n, t, e, 反馈("删除失败", ["没有这个问题，可先发「问答词列表」查看。"])), !0) : (await _(n, t, e, 反馈("参数缺失", ["请带上要删除的问题。"])), !0) : r === "清空" ? (N(n, i, fileSuffix), await _(n, t, e, 反馈(`已清空 ${F(i)}${fileSuffix}问答`, ["该范围词库已清空。"])), !0) : !1;
 }
 
+/**
+ * 解析延时问答的答案段（v1.4.0）。
+ * 旧格式：答案#延迟[#N@|#Y@]
+ * 新格式：答案1#...#答案N#首延迟#间隔延迟[#N@|#Y@]（N=1..5，末尾两段均为数字）
+ * 返回 { 答案组, 首延迟, 间隔, at }，不合法返回 null（原因在 reason）。
+ */
+function 解析延时答案(ans, 单位) {
+  const 下限 = 单位 === '秒' ? 1 : 1000;
+  const 上限 = 单位 === '秒' ? 60 : 60000;
+  let 段 = String(ans ?? '').split('#').map((x) => x);
+  while (段.length && 段[段.length - 1] === '') 段.pop();
+  let at;
+  const 尾 = 段[段.length - 1];
+  if (尾 === 'N@' || 尾 === 'Y@') { at = 尾 === 'Y@'; 段.pop(); }
+  if (段.length < 2) return { reason: `格式不正确：至少要有「问题#答案#延迟」` };
+  const 是数 = (x) => /^\d+$/.test(String(x ?? '').trim());
+  let 答案组, 首延迟, 间隔;
+  if (段.length >= 3 && 是数(段[段.length - 1]) && 是数(段[段.length - 2])) {
+    答案组 = 段.slice(0, -2);
+    首延迟 = Number(段[段.length - 2]);
+    间隔 = Number(段[段.length - 1]);
+  } else {
+    答案组 = 段.slice(0, -1);
+    首延迟 = Number(段[段.length - 1]);
+    间隔 = 0;
+  }
+  if (!是数(段[段.length - 1])) return { reason: `格式不正确：最后一段需为整数${单位}` };
+  for (const [名, v] of [['首延迟', 首延迟], ['答案间隔', 间隔]]) {
+    if (名 === '答案间隔' && v === 0) continue; // 单答案无间隔，合法
+    if (!Number.isFinite(v) || v < 下限 || v > 上限) return { reason: `${名}需为 **${下限}–${上限}** 的整数${单位}（不得小于 ${下限}${单位}）` };
+  }
+  if (答案组.length < 1 || 答案组.length > 5) return { reason: '延迟问答支持 1–5 个答案' };
+  return { 答案组, 首延迟, 间隔, at };
+}
+
+/**
+ * 多答案延时问答（v1.4.0）：一次添加 1–5 个答案，命中后分多条消息被动回复。
+ * 参数：o=精准/模糊, i=范围标识, s=问题, 答案组=数组, 首延迟/间隔=毫秒（均≥1000）。
+ * 存储：答案用 \u0003 分隔，延迟字段为「首延迟\u0004间隔」；与旧单答案格式完全兼容。
+ */
+async function fnDelay(n, e, t, r, o, i, s, 答案组, 首延迟, 间隔, atOverride = undefined, 单位 = '毫秒') {
+  const fileSuffix = 单位 === '秒' ? `延时${o}` : `延时毫秒${o}`;
+  if (r === "添加") {
+    const 答组 = (Array.isArray(答案组) ? 答案组 : [答案组]).map((x) => String(x ?? ''));
+    if (答组.length < 1 || 答组.length > 5) return await _(n, t, e, 反馈("添加失败", ["延迟问答最多支持 5 个答案。"])), !0;
+    if (ye(e).length) return await _(n, t, e, 反馈("添加失败", ["多答案延时问答不支持带附件（图片 / 视频 / 文件）。"])), !0;
+    let at = atOverride;
+    const 清洗 = 答组.map((x) => {
+      let a = x;
+      if (at === undefined) { const p = parseAtSuffix(a); a = p.content; if (at === undefined) at = p.at; }
+      return 剥艾特标记(a);
+    });
+    const 被艾特 = 取被艾特者(e, 答组.join(' '));
+    const 人 = 被艾特.join(',');
+    if (!清洗.some((x) => x.trim()) && !人) return await _(n, t, e, 反馈("添加失败", ["答案不能为空～文字或图片至少要有一样哦"])), !0;
+    if (Bn(n, i, fileSuffix, s) != null) return await _(n, t, e, 反馈("添加失败", [`【${F(i)}${fileSuffix}问答】中已存在该词语，如需修改请先删除。`])), !0;
+    let finalContent = 清洗.join(多答分隔);
+    finalContent = `${finalContent}\u0000${首延迟}${延迟分隔}${间隔}`;
+    if (at !== undefined) finalContent = `${finalContent}\u0001at=${at ? 1 : 0}`;
+    if (人) finalContent = `${finalContent}\u0002mention=${人}`;
+    qn(n, i, fileSuffix, s, finalContent);
+    const 明细 = [`**问：** ${s}`];
+    for (let k = 0; k < 清洗.length; k += 1) 明细.push(`**答${k + 1}：** ${await An(n, 清洗[k], 60)}`);
+    明细.push(`**首延迟：** ${首延迟} 毫秒`, `**答案间隔：** ${间隔} 毫秒`, `**回复模式：** ${at === undefined ? "使用默认" : (at ? "艾特" : "纯文本")}`);
+    return await je(n, t, e, 反馈(`已新增 ${F(i)}${fileSuffix}问答 · ${清洗.length} 条答案`, 明细), jn(e, t)), !0;
+  }
+  return r === "删除" ? s ? Nn(n, i, fileSuffix, s) ? (await _(n, t, e, 反馈(`已删除 ${F(i)}${fileSuffix}问答`, [`问题：\`${s}\``])), !0) : (await _(n, t, e, 反馈("删除失败", ["没有这个问题，可先发「问答词列表」查看。"])), !0) : (await _(n, t, e, 反馈("参数缺失", ["请带上要删除的问题。"])), !0) : r === "清空" ? (N(n, i, fileSuffix), await _(n, t, e, 反馈(`已清空 ${F(i)}${fileSuffix}问答`, ["该范围词库已清空。"])), !0) : !1;
+}
+
 async function Qe(n, e, t, r, o) {
   const i = P(n, e), s = t.scope === "group", c = qe(n, e, t);
   if (!c.length) return !i && !s ? "" : 反馈("暂无问答", [i ? "当前范围还没有问答，先添加一条吧。" : "本群还没有问答，联系群主或管理员添加。"]);
@@ -1752,15 +1829,12 @@ async function We(n, e, t) {
     if (op === "添加" && t.scope === "group" && !B(n, e) || (op !== "添加" && !B(n, e) && !Y(n, e))) return true;
     if (t.scope !== "group") return true;
     if (op === "添加") {
-      const parts = ans.split("#");
-      if (parts.length < 2) return await _(n, t, e, 反馈("格式不正确", ["添加延时毫秒问答：`添加延时毫秒精准问答#问题#答案#毫秒数`"])), true;
-      const realAns = parts[0], delayStr = parts[1], suffix = parts[2], delayNum = parseInt(delayStr, 10);
-      if (isNaN(delayNum) || delayNum < 1 || delayNum > 60000) return await _(n, t, e, 反馈("格式不正确", ["延迟时间需为 **1–60000** 的整数毫秒。"])), true;
-      let at; if (suffix === 'N@') at = false; else if (suffix === 'Y@') at = true;
+      const 拆 = 解析延时答案(ans, '毫秒');
+      if (拆.reason) return await _(n, t, e, 反馈("格式不正确", [拆.reason, "格式：`添加延时毫秒精准问答#问题#答案1[#答案2…]#首延迟毫秒#答案间隔毫秒`"])), true;
       const g = S(e) || "unknown";
-      return fnMs(n, e, t, "添加", type, g, q, realAns, delayNum, at);
-    } else if (op === "删除") { const g = S(e) || "unknown"; return fnMs(n, e, t, "删除", type, g, q, "", 1); }
-    else if (op === "清空") { const g = S(e) || "unknown"; return fnMs(n, e, t, "清空", type, g, "", "", 1); }
+      return fnDelay(n, e, t, "添加", type, g, q, 拆.答案组, 拆.首延迟, 拆.间隔, 拆.at);
+    } else if (op === "删除") { const g = S(e) || "unknown"; return fnDelay(n, e, t, "删除", type, g, q, [], 1000, 0); }
+    else if (op === "清空") { const g = S(e) || "unknown"; return fnDelay(n, e, t, "清空", type, g, "", [], 1000, 0); }
     return true;
   }
 
@@ -1770,15 +1844,12 @@ async function We(n, e, t) {
     if (op === "添加" && t.scope === "group" && !B(n, e) || (op !== "添加" && !B(n, e) && !Y(n, e))) return true;
     if (t.scope !== "group") return true;
     if (op === "添加") {
-      const parts = ans.split("#");
-      if (parts.length < 2) return await _(n, t, e, 反馈("格式不正确", ["添加延时问答：`添加延时精准问答#问题#答案#秒数`"])), true;
-      const realAns = parts[0], delayStr = parts[1], suffix = parts[2], delayNum = parseInt(delayStr, 10);
-      if (isNaN(delayNum) || delayNum < 1 || delayNum > 60) return await _(n, t, e, 反馈("格式不正确", ["延迟时间需为 **1–60** 的整数秒。"])), true;
-      let at; if (suffix === 'N@') at = false; else if (suffix === 'Y@') at = true;
+      const 拆 = 解析延时答案(ans, '秒');
+      if (拆.reason) return await _(n, t, e, 反馈("格式不正确", [拆.reason, "格式：`添加延时精准问答#问题#答案1[#答案2…]#首延迟秒#答案间隔秒`"])), true;
       const g = S(e) || "unknown";
-      return fn(n, e, t, "添加", type, g, q, realAns, delayNum, at);
-    } else if (op === "删除") { const g = S(e) || "unknown"; return fn(n, e, t, "删除", type, g, q, "", 1); }
-    else if (op === "清空") { const g = S(e) || "unknown"; return fn(n, e, t, "清空", type, g, "", "", 1); }
+      return fnDelay(n, e, t, "添加", type, g, q, 拆.答案组, 拆.首延迟 * 1000, 拆.间隔 * 1000, 拆.at, '秒');
+    } else if (op === "删除") { const g = S(e) || "unknown"; return fnDelay(n, e, t, "删除", type, g, q, [], 1000, 0, undefined, '秒'); }
+    else if (op === "清空") { const g = S(e) || "unknown"; return fnDelay(n, e, t, "清空", type, g, "", [], 1000, 0, undefined, '秒'); }
     return true;
   }
 
@@ -1819,11 +1890,20 @@ async function Ye(n, e, t) {
   } else if (atReply) {
     prefix = `${ke(e)}`;
   }
-  let answerText = i.answer;
-  if (atReply) answerText += 耗时后缀();
+  // 多答案延时问答：每条答案单独一条消息（被动回复 msg_seq 1..N，最多 5 条），
+  // 首条等待 i.delay，之后每条之间等待 i.gap；耗时后缀只加在最后一条。
+  const 多答 = Array.isArray(i.answers) && i.answers.length > 1;
+  const 答案组 = 多答 ? i.answers : [i.answer];
   if (i.delay > 0) await new Promise(resolve => setTimeout(resolve, i.delay));
-  const s = await we(n, t, v(answerText), prefix);
-  en(n, t, s, Z(n, i.scope)), !0;
+  let 全部消息 = [];
+  for (let k = 0; k < 答案组.length; k += 1) {
+    if (k > 0 && i.gap > 0) await new Promise(resolve => setTimeout(resolve, i.gap));
+    let 文本 = 答案组[k];
+    if (atReply && k === 答案组.length - 1) 文本 += 耗时后缀();
+    const 发 = await we(n, t, v(文本), prefix);
+    全部消息 = 全部消息.concat(发);
+  }
+  en(n, t, 全部消息, Z(n, i.scope)), !0;
   return true;
 }
 
