@@ -21,6 +21,9 @@ import {
   板块表 as 板块列表, 归一 as 板块归一, 开 as 板块开, 关 as 板块关,
   是否开 as 板块是否开, 状态 as 板块状态, 是仅主人 as 板块仅主人
 } from "./lib/section.mjs";
+import {
+  入队 as 延时入队, 配置 as 延时配置, 恢复 as 延时恢复, 停止全部 as 延时停止
+} from "./lib/delay.mjs";
 
 function R(n) { return String(n ?? "").trim(); }
 
@@ -34,7 +37,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.4.7";
+  return "1.4.8";
 }
 
 function getConfig(n) {
@@ -2431,14 +2434,36 @@ async function Ye(n, e, t) {
   } else if (atReply) {
     prefix = `${ke(e)}`;
   }
-  // 多答案延时问答：每条答案单独一条消息（被动回复 msg_seq 1..N，最多 5 条），
-  // 首条等待 i.delay，之后每条之间等待 i.gap；耗时后缀只加在最后一条。
+  // 多答案延时问答：每条答案单独一条消息（被动回复 msg_seq 1..N，最多 5 条）。
+  // v1.4.8：等待不再阻塞 plugin_onmessage（宿主 30 秒硬超时），改为落盘后台队列。
   const 多答 = Array.isArray(i.answers) && i.answers.length > 1;
   const 答案组 = 多答 ? i.answers : [i.answer];
-  if (i.delay > 0) await new Promise(resolve => setTimeout(resolve, i.delay));
+  const 是延时 = /^延时/.test(i.type);
+  if (是延时 && (i.delay > 0 || i.gap > 0)) {
+    // 计算每条的绝对发送时间：首条 = now + 首延迟；后续 = 上一条 + 间隔
+    const now = Date.now();
+    let 时刻 = now;
+    const 条目 = 答案组.map((答案, k) => {
+      时刻 += (k === 0 ? i.delay : i.gap);
+      let 文本 = 答案;
+      if (atReply && k === 答案组.length - 1) 文本 += 耗时后缀();
+      return { 片段: v(文本), 发送时间: 时刻, 序号: k + 1 };
+    });
+    延时入队(n, {
+      scope: t.scope,
+      group_openid: t.group_openid,
+      user_openid: t.user_openid,
+      msg_id: t.msg_id || "",
+      prefix,
+      撤回秒: Z(n, i.scope),
+      条目,
+    });
+    // 立即返回，宿主不超时；发送由后台队列按时间执行
+    return true;
+  }
+  // 非延时（或延迟为 0）：保持原同步发送
   let 全部消息 = [];
   for (let k = 0; k < 答案组.length; k += 1) {
-    if (k > 0 && i.gap > 0) await new Promise(resolve => setTimeout(resolve, i.gap));
     let 文本 = 答案组[k];
     if (atReply && k === 答案组.length - 1) 文本 += 耗时后缀();
     const 发 = await we(n, t, v(文本), prefix);
@@ -2471,8 +2496,17 @@ async function 发循环消息(n, gid, 任, 组) {
   await G循环(n, gid, 正文, R(组.优先用户 || ''));
 }
 
+/** 延时队列发送器：拼好的片段 + 前缀，走被动回复（msg_seq 1..N），并登记撤回 */
+async function 发延时条目(n, 目标, 片段, 前缀, 撤回秒) {
+  const 消息 = await we(n, 目标, 片段, 前缀);
+  en(n, 目标, 消息, 撤回秒);
+}
+
 async function ve(n) {
   n.logger?.info?.(`[GF_qa] 官方问答插件已加载 v${本插件版本(n)}`);
+  延时配置({ 发送: 发延时条目, 日志: (x) => n.logger?.warn?.(x) });
+  try { const 数 = 延时恢复(n); if (数) n.logger?.info?.(`[GF_qa] 已恢复 ${数} 组延时问答`); }
+  catch (e) { n.logger?.warn?.("[GF_qa] 延时队列恢复失败:", e?.message || e); }
   循环配置({ 发送: 发循环消息, 日志: (x) => n.logger?.warn?.(x) });
   try { 循环恢复(n); } catch (e) { n.logger?.warn?.("[GF_qa] 循环任务恢复失败:", e?.message || e); }
   try {
@@ -2487,7 +2521,7 @@ async function ve(n) {
   } catch (err) { n.logger?.warn?.("[GF_qa] 网页控制台注册失败:", err?.message || err); }
 }
 
-async function nt(n) { he(), 循环停止全部(), n.logger?.info?.("[GF_qa] 插件已卸载"); }
+async function nt(n) { he(), 循环停止全部(), 延时停止(), n.logger?.info?.("[GF_qa] 插件已卸载"); }
 
 async function et(n, e) {
   if (!e || typeof e != "object" || (dn(e, n.logger), !ne(e))) return;
