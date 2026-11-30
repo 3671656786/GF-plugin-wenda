@@ -34,7 +34,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.4.6";
+  return "1.4.7";
 }
 
 function getConfig(n) {
@@ -1143,10 +1143,8 @@ function CeUser() {
 }
 
 // ============ 主菜单 ============
-function CeMain(n, gid, ctx) {
+function CeMain(n) {
   const identity = n.fixedOwner ? "固定操作者" : (n.owner ? "主人" : "群管理员");
-  // 注意：n 是菜单配置对象（无 dataPath），板块开关必须用真正的 ctx 读盘
-  const 板块开 = (x) => !gid || 板块是否开(ctx || n, gid, x);
   const e = [
     大标题("问答系统 · 主菜单"),
     "",
@@ -1158,16 +1156,16 @@ function CeMain(n, gid, ctx) {
   const 板块 = [];
   if (n.fixedOwner) 板块.push(["主人管理", "添加 / 删除主人，查看列表", [["问答系统-主人", "👑 主人管理"]]]);
   if (n.owner || (n.group && n.manageGroup)) 板块.push(["回复模式", "全局 / 本群 / 私聊独立设置", [["问答系统-回复", "🎭 回复模式"]]]);
-  if (n.group && n.manageGroup && 板块开("本群问答")) 板块.push(["本群问答", "添加 / 删除 / 清空本群词库", [["问答系统-本群", "📚 本群问答"]]]);
+  if (n.group && n.manageGroup) 板块.push(["本群问答", "添加 / 删除 / 清空本群词库", [["问答系统-本群", "📚 本群问答"]]]);
   if (n.owner) {
-    if (板块开("全局问答")) 板块.push(["全局问答", "添加 / 删除 / 清空全局词库", [["问答系统-全局", "🌍 全局问答"]]]);
-    if (板块开("私聊问答")) 板块.push(["私聊问答", "添加 / 删除 / 清空私聊词库", [["问答系统-私聊", "💬 私聊问答"]]]);
+    板块.push(["全局问答", "添加 / 删除 / 清空全局词库", [["问答系统-全局", "🌍 全局问答"]]]);
+    板块.push(["私聊问答", "添加 / 删除 / 清空私聊词库", [["问答系统-私聊", "💬 私聊问答"]]]);
   }
-  if (n.group && n.manageGroup && 板块开("本群延迟问答")) 板块.push(["延时问答", "秒 / 毫秒两种延迟", [["问答系统-延时", "⏱️ 延时问答"]]]);
+  if (n.group && n.manageGroup) 板块.push(["延时问答", "秒 / 毫秒两种延迟", [["问答系统-延时", "⏱️ 延时问答"]]]);
   if (n.group && n.manageGroup) 板块.push(["循环任务", "本群定时循环 · 主动消息", [["问答系统-循环", "🔁 循环任务"]]]);
   if (n.owner) {
-    if (true) 板块.push(["取 ID", "取被艾特用户的 OpenID（多个）", [["问答系统-取ID", "🆔 取 ID"]]]);
-    if (true) 板块.push(["复读", "只发送原文，仅主人可用", [["问答系统-复读", "🔁 复读"]]]);
+    板块.push(["取 ID", "取被艾特用户的 OpenID（多个）", [["问答系统-取ID", "🆔 取 ID"]]]);
+    板块.push(["复读", "只发送原文，仅主人可用", [["问答系统-复读", "🔁 复读"]]]);
   }
   if (n.owner) 板块.push(["清空操作", "一键清空全部词库（不可撤销）", [["问答系统-清空", "🗑️ 清空操作"]]]);
   if (n.group && n.manageGroup) 板块.push(["板块开关", "本群各板块独立开关", [["问答系统-板块", "⚙️ 板块开关"]]]);
@@ -1183,8 +1181,8 @@ function CeMain(n, gid, ctx) {
   e.push(灰块([蓝链([["问答词列表#1", "查看问答词列表"], ["我的账号", "我的 OpenID"]])]), "");
   if (n.owner) {
     const 工具 = [];
-    if (true) 工具.push(["问答系统-取ID", "取被艾特者 ID"]);
-    if (true) 工具.push(["问答系统-复读", "复读"]);
+    工具.push(["问答系统-取ID", "取被艾特者 ID"]);
+    工具.push(["问答系统-复读", "复读"]);
     if (工具.length) e.push(灰块(["主人工具：", 蓝链(工具)]), "");
   }
   e.push(灰块(["指令前可加 `/`，例如 `/问答系统`、`/添加精准问答#你好#你好呀`。"]));
@@ -1421,7 +1419,7 @@ function Ce板块(n, gid) {
     灰块([蓝链([["查看板块开关", "查看状态"]])]),
     "",
     分区("说明"),
-    灰块(["关闭后该板块的指令与菜单入口将不可使用。", "本群问答 / 本群延迟问答：主人 / 群主 / 管理员可操作。", "全局问答 / 私聊问答：仅主人可操作。"]),
+    灰块(["**关闭后该板块的问答不再回复**，但添加 / 删除 / 查看等管理功能照常可用。", "本群问答 / 本群延迟问答：主人 / 群主 / 管理员可操作。", "全局问答 / 私聊问答：仅主人可操作。"]),
     "",
     页脚(),
   ].join("\n");
@@ -1897,20 +1895,6 @@ async function 处理板块开关(n, e, t, r) {
   return true;
 }
 
-/** 判断指令属于哪个已关闭的问答板块；未被关闭返回 null */
-function 判定关闭板块(n, e, t, r) {
-  if (t.scope !== "group") return null;
-  const gid = S(e) || "unknown";
-  const s = String(r || '');
-  let 板块 = null;
-  if (/^问答系统[-\s_]?全局/.test(s) || /^添加全局|^删除全局|^清空全局/.test(s) || /^(开启|关闭)全局问答$/.test(s)) 板块 = '全局问答';
-  else if (/^问答系统[-\s_]?私聊/.test(s) || /^添加私聊|^删除私聊|^清空私聊/.test(s) || /^(开启|关闭)私聊问答$/.test(s)) 板块 = '私聊问答';
-  else if (/^问答系统[-\s_]?延时/.test(s) || /延时(精准|模糊|毫秒)/.test(s) || /^(开启|关闭)本群(延迟|延时)问答$/.test(s)) 板块 = '本群延迟问答';
-  else if (/^问答系统[-\s_]?本群/.test(s) || /^(添加|删除|清空)(精准|模糊)问答/.test(s) || /^问答词列表|^详细问答词列表/.test(s) || /^(开启|关闭)本群问答$/.test(s)) 板块 = '本群问答';
-  if (!板块) return null;
-  return 板块是否开(n, gid, 板块) ? null : 板块;
-}
-
 /**
  * 循环任务指令处理（v1.4.3）。返回 true 表示已消费该指令。
  * 权限：主人 + 本群群主/管理员（B）；仅群聊；发送全部走主动消息。
@@ -2065,13 +2049,8 @@ async function We(n, e, t) {
   if (!r) return !1;
 
   // ============ 板块开关（v1.4.6，本群、默认开、主人/群主/管理员） ============
+  // 注意：关闭板块 = 该板块的问答「不回复」，管理指令照常可用，不在 We 这里拦截。
   if (await 处理板块开关(n, e, t, r)) return !0;
-  // 板块被关闭 → 拦截该板块指令（开关指令本身不拦）
-  const 被关板块 = 判定关闭板块(n, e, t, r);
-  if (被关板块) {
-    await _(n, t, e, 反馈("板块已关闭", [`「${被关板块}」板块已被关闭。`, "请联系群主 / 管理员 / 主人开启，或发「查看板块开关」。"]));
-    return !0;
-  }
 
   // ============ 循环任务（v1.4.3） ============
   if (await 处理循环指令(n, e, t, r, rRaw)) return !0;
@@ -2345,7 +2324,7 @@ async function We(n, e, t) {
       atReplyGlobal: cfg.replyAtGlobal !== false,
       atReplyGroup: t.scope === "group" ? getAtReplySetting(n, t) : false,
       atReplyPrivate: cfg.replyAtPrivate !== undefined ? cfg.replyAtPrivate : (cfg.replyAtGlobal !== false)
-    }, t.scope === "group" ? S(e) : "", n), MAIN_KEYBOARD);
+    }), MAIN_KEYBOARD);
     return true;
   }
 
@@ -2426,6 +2405,17 @@ async function Ye(n, e, t) {
   if (!r) return !1;
   const o = t.scope === "group" ? S(e) || "unknown" : "私聊", i = Ee(n, r, o);
   if (i == null) return !1;
+  // 板块开关（v1.4.7）：关闭 = 该板块问答「不回复」，管理功能不受影响。
+  // 命中问答按「范围 + 是否延迟」映射到四个板块；本群开关在群事件时读。
+  {
+    const 是延迟 = /^延时/.test(i.type);
+    let 板 = null;
+    if (i.scope === "全局") 板 = "全局问答";
+    else if (i.scope === "私聊") 板 = "私聊问答";
+    else 板 = 是延迟 ? "本群延迟问答" : "本群问答";
+    const 本群 = t.scope === "group" ? S(e) || "unknown" : "私聊";
+    if (!板块是否开(n, 本群, 板)) return !1; // 静默不回复
+  }
   // 回复模式（截图里的「纯文本 / 带艾特」）：单条答案后缀 > 范围模式 > 全局模式
   const atReply = i.at !== undefined ? i.at : getAtReplySetting(n, t);
   // 支持多个被艾特者：元数据里用英文逗号分隔，逐个生成官方 <qqbot-at-user> 标签
