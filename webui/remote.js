@@ -77,6 +77,17 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 .qa-admin .toast.show{opacity:1;transform:translate(-50%) translateY(0)}
 .qa-admin .toast.err{background:#7f1d1dc7}
 .qa-admin .mobile-tabbar{display:none}
+/* 问答操作按钮组：桌面并排、手机不挤压 */
+.qa-admin .ops{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:0}
+.qa-admin .ops .btn{padding:6px 10px;font-size:12px;min-height:34px}
+.qa-admin .btn-move{background:#0ea5e91f;border:1px solid #0ea5e955;color:#0369a1}
+.qa-admin .btn-move:hover{background:#0ea5e933}
+/* 移动弹窗：范围/类型选择两列，目标问题名全宽 */
+.qa-admin .move-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.qa-admin .move-grid label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:#334155}
+.qa-admin .move-grid select,.qa-admin .move-grid input{width:100%}
+.qa-admin .move-note{font-size:12px;color:var(--muted);line-height:1.6}
+.qa-admin .move-note b{color:#0f766e}
 /* ============ 响应式：大屏 / 平板横竖屏 / 手机 ============
    >1280 桌面：4 列统计 + 双列面板 + 220px 侧栏
    821–1280 平板横屏 / 小笔记本：2 列统计 + 双列面板（窄时单列）
@@ -111,6 +122,9 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
   .qa-admin td.empty::before{content:none}
   .qa-admin .modal{padding:16px;max-height:90vh;width:96vw}
   .qa-admin .modal .row>label,.qa-admin .modal .row>input,.qa-admin .modal .row>select{flex:1 1 100%}
+  .qa-admin .ops{gap:8px}
+  .qa-admin .ops .btn{flex:1 1 auto;min-height:44px;padding:10px 12px;font-size:13px}
+  .qa-admin .move-grid{grid-template-columns:minmax(0,1fr)}
   .qa-admin .toast{font-size:14px;max-width:92vw}
 }
 @media(max-width:600px){
@@ -183,6 +197,8 @@ export default function WendaConsole(props) {
   const [搜索, set搜索] = useState('');
   const [编辑, set编辑] = useState(null);
   const [覆盖, set覆盖] = useState(false);
+  const [移动, set移动] = useState(null);
+  const [覆盖目标, set覆盖目标] = useState(false);
   const [更新态, set更新态] = useState(null);
   const [检查结果, set检查结果] = useState(null);
   const [接受风险, set接受风险] = useState(false);
@@ -328,10 +344,24 @@ export default function WendaConsole(props) {
   async function 保存问答() {
     if (!编辑) return;
     await 执行(async () => {
-      await api('/qa/save', 'POST', { ...编辑, replace: 覆盖 });
+      // 编辑时若改了 范围 / 类型 / 问题（即条目的「位置」），先移动（删旧再写新），避免变成复制
+      const 改了位置 = 编辑._old && (
+        编辑.scope !== 编辑._oldScope || 编辑.type !== 编辑._oldType || 编辑.question !== 编辑._old
+      );
+      if (改了位置) {
+        await api('/qa/move', 'POST', {
+          fromScope: 编辑._oldScope, fromType: 编辑._oldType, fromQuestion: 编辑._old,
+          toScope: 编辑.scope, toType: 编辑.type, toQuestion: 编辑.question,
+          overwrite: 覆盖,
+        });
+        // 移动用的是原始 raw，正文/延迟的改动需再保存一次到新位置
+        await api('/qa/save', 'POST', { ...编辑, question: 编辑.question, replace: true });
+      } else {
+        await api('/qa/save', 'POST', { ...编辑, replace: 覆盖 });
+      }
       set编辑(null); set覆盖(false);
       set问答(await api(`/qa/list${范围 ? `?scope=${encodeURIComponent(范围)}` : ''}`));
-    }, '已保存问答');
+    }, 改了位置 ? '已移动并保存问答' : '已保存问答');
   }
 
   async function 删除问答(q) {
@@ -340,6 +370,29 @@ export default function WendaConsole(props) {
       await api('/qa/delete', 'POST', { scope: q._scope || 范围 || '全局', type: q._type, question: q.question });
       set问答(await api(`/qa/list${范围 ? `?scope=${encodeURIComponent(范围)}` : ''}`));
     }, '已删除');
+  }
+
+  // 打开移动弹窗：默认目标=源，用户改范围/类型即可真正「移动」（源删除）
+  function 打开移动(q) {
+    set移动({
+      fromScope: q._scope, fromType: q._type, fromQuestion: q.question,
+      toScope: q._scope, toType: q._type, toQuestion: q.question,
+      问题: q.question, 类型: q._type,
+    });
+    set覆盖目标(false);
+  }
+
+  async function 执行移动() {
+    if (!移动) return;
+    await 执行(async () => {
+      await api('/qa/move', 'POST', {
+        fromScope: 移动.fromScope, fromType: 移动.fromType, fromQuestion: 移动.fromQuestion,
+        toScope: 移动.toScope, toType: 移动.类型, toQuestion: 移动.toQuestion,
+        overwrite: 覆盖目标,
+      });
+      set移动(null);
+      set问答(await api(`/qa/list${范围 ? `?scope=${encodeURIComponent(范围)}` : ''}`));
+    }, '已移动问答');
   }
 
   const 条目 = useMemo(() => {
@@ -425,8 +478,9 @@ export default function WendaConsole(props) {
               h('td', { 'data-label': '答案' }, x.answer.length > 100 ? x.answer.slice(0, 100) + '…' : x.answer),
               h('td', { 'data-label': '延迟' }, x.delay || '—'),
               h('td', { 'data-label': '艾特' }, x.at === undefined ? '默认' : (x.at ? '艾特' : '纯文本')),
-              h('td', { 'data-label': '操作' }, h('div', { className: 'row', style: { marginTop: 0 } },
-                h('button', { className: 'btn btn-ghost', onClick: () => set编辑({ scope: x._scope, type: x._type, question: x.question, answer: x.answer, delay: x.delay, at: x.at === undefined ? '' : (x.at ? '1' : '0'), _old: x.question }) }, '编辑'),
+              h('td', { 'data-label': '操作' }, h('div', { className: 'ops' },
+                h('button', { className: 'btn btn-ghost', onClick: () => set编辑({ scope: x._scope, type: x._type, question: x.question, answer: x.answer, delay: x.delay, at: x.at === undefined ? '' : (x.at ? '1' : '0'), mention: x.mention, _old: x.question, _oldScope: x._scope, _oldType: x._type }) }, '编辑'),
+                h('button', { className: 'btn btn-move', onClick: () => 打开移动(x) }, '移动'),
                 h('button', { className: 'btn btn-danger', onClick: () => 删除问答(x) }, '删除')
               ))
             ))
@@ -562,6 +616,35 @@ export default function WendaConsole(props) {
         h('div', { className: 'row', style: { justifyContent: 'flex-end' } },
           h('button', { className: 'btn btn-secondary', onClick: () => set编辑(null) }, '取消'),
           h('button', { className: 'btn btn-solid', disabled: 忙, onClick: 保存问答 }, '保存'))
+      )
+    ) : null,
+    移动 ? h('div', { className: 'mask', onClick: () => set移动(null) },
+      h('div', { className: 'modal', onClick: e => e.stopPropagation() },
+        h('h3', null, '移动问答'),
+        h('div', { className: 'move-note' },
+          '将「', h('b', null, 移动.fromQuestion), '」从 ', h('b', null, `${移动.fromScope} · ${移动.fromType}`),
+          ' 移到下方位置；原位置会被删除（不是复制），答案 / 延迟 / 艾特 / 多答案全部保留。'
+        ),
+        h('div', { className: 'move-grid', style: { marginTop: 12 } },
+          h('label', null, '目标范围', h('input', {
+            value: 移动.toScope, placeholder: '全局 / 私聊 / 群号',
+            onChange: e => set移动({ ...移动, toScope: e.target.value }),
+          })),
+          h('label', null, '目标类型', h('select', {
+            value: 移动.类型, onChange: e => set移动({ ...移动, 类型: e.target.value }),
+          }, 类型选项.map(x => h('option', { key: x, value: x }, x)))),
+          h('label', { style: { gridColumn: '1 / -1' } }, '目标问题（留空沿用原问题）', h('input', {
+            value: 移动.toQuestion === 移动.fromQuestion ? '' : 移动.toQuestion,
+            placeholder: 移动.fromQuestion,
+            onChange: e => set移动({ ...移动, toQuestion: e.target.value || 移动.fromQuestion }),
+          }))
+        ),
+        h('label', { className: 'row', style: { marginTop: 10 } },
+          h('input', { type: 'checkbox', checked: 覆盖目标, onChange: e => set覆盖目标(e.target.checked) }),
+          '覆盖目标位置的同名问答（不勾则拒绝，防误覆盖）'),
+        h('div', { className: 'row', style: { justifyContent: 'flex-end' } },
+          h('button', { className: 'btn btn-secondary', onClick: () => set移动(null) }, '取消'),
+          h('button', { className: 'btn btn-solid', disabled: 忙 || !移动.toScope.trim(), onClick: 执行移动 }, '确认移动'))
       )
     ) : null,
     Toast
