@@ -8,6 +8,12 @@ import {
   解析安装源目录, 执行更新, 当前版本 as 运行时版本
 } from "./lib/update.mjs";
 import { 注册网页后台, 读GitHub令牌 } from "./lib/web-console.mjs";
+import {
+  读组 as 循环读组, 写组 as 循环写组, 删组 as 循环删组, 全群列表 as 循环全群,
+  校验间隔 as 循环校验间隔, 加任务 as 循环加任务, 删任务 as 循环删任务, 设任务 as 循环设任务,
+  下次时间 as 循环下次时间, 配置 as 循环配置, 安排 as 循环安排, 停止 as 循环停止,
+  停止全部 as 循环停止全部, 开轮 as 循环开轮, 推进 as 循环推进, 恢复 as 循环恢复, 限制 as 循环限制
+} from "./lib/loop.mjs";
 
 function R(n) { return String(n ?? "").trim(); }
 
@@ -21,7 +27,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.4.2";
+  return "1.4.3";
 }
 
 function getConfig(n) {
@@ -682,6 +688,8 @@ async function An(n, e, t = 96) {
 
 async function an(n, e, t, r) {
   const o = oe(e);
+  // 纯文本（msg_type=0）：复读无艾特时用，content 原样发送，不加任何额外文字
+  if (t.kind === "plain") return E(n, o, cn(e, { msg_type: 0, content: String(t.content ?? "") }, r));
   if (t.kind === "markdown") {
     const i = { content: "1", msg_type: 2, markdown: { content: t.content } };
     t.keyboard && (i.keyboard = { content: t.keyboard });
@@ -702,9 +710,32 @@ async function Rn(n, e, t) {
   }
 }
 
-async function G(n, e, t, r) {
+async function G(n, e, t, r, 类型 = "markdown") {
+  if (类型 === "plain") {
+    // 复读无艾特：纯文本原样发送，不 trim、不加任何额外文字
+    const 原 = String(t ?? "");
+    return 原 ? Mn(await Rn(n, e, { kind: "plain", content: 原 })) : [];
+  }
   const o = String(t ?? "").trim();
   return o ? Mn(await Rn(n, e, { kind: "markdown", content: o, keyboard: r })) : [];
+}
+
+/** 纯文本发送（msg_type=0），主动消息：不带 msg_id，循环任务用 */
+async function G主动纯文本(n, e, t) {
+  const o = String(t ?? "");
+  if (!o) return [];
+  const 目标 = { scope: e.scope, group_openid: e.group_openid, user_openid: e.user_openid };
+  sn(目标); // 确保不带 msg_id / event_id → 主动消息
+  return Mn(await Rn(n, 目标, { kind: "plain", content: o }));
+}
+
+/** Markdown 主动消息（<qqbot-at-user> 艾特只在 Markdown 中生效，官方 text-chain 文档） */
+async function G主动MD(n, e, t) {
+  const o = String(t ?? "").trim();
+  if (!o) return [];
+  const 目标 = { scope: e.scope, group_openid: e.group_openid, user_openid: e.user_openid };
+  sn(目标);
+  return Mn(await Rn(n, 目标, { kind: "markdown", content: o }));
 }
 
 async function de(n, e, t) { return Mn(await Rn(n, e, { kind: "image", absPath: t })); }
@@ -1075,6 +1106,7 @@ function CeMain(n) {
     板块.push(["私聊问答", "添加 / 删除 / 清空私聊词库", [["问答系统-私聊", "💬 私聊问答"]]]);
   }
   if (n.group && n.manageGroup) 板块.push(["延时问答", "秒 / 毫秒两种延迟", [["问答系统-延时", "⏱️ 延时问答"]]]);
+  if (n.group && n.manageGroup) 板块.push(["循环任务", "本群定时循环 · 主动消息", [["问答系统-循环", "🔁 循环任务"]]]);
   if (n.owner) 板块.push(["清空操作", "一键清空全部词库（不可撤销）", [["问答系统-清空", "🗑️ 清空操作"]]]);
   for (const [名, 说明, 链接] of 板块) e.push(灰块([`**${名}** · ${说明}`, 蓝链(链接)]), "");
   if (n.owner) {
@@ -1243,6 +1275,52 @@ function CeDelay(n) {
   ].join("\n");
 }
 
+// ============ 🔁 循环任务菜单（保持现有 UI：大标题/分区/灰块/蓝字/页脚） ============
+function CeLoop(n, 组) {
+  const st = 组 || { 开启: false, 通知: false, 组间隔: 60, 任务: [] };
+  return [
+    大标题("循环任务 · 本群"),
+    "",
+    分区("状态"),
+    灰块([
+      `任务开关：**${st.开启 ? "已开启" : "已关闭"}** · 轮前通知：**${st.通知 ? "开启" : "关闭"}**`,
+      `组间隔：**${st.组间隔} 秒** · 任务数：**${st.任务.length}**`,
+      "发送方式：**主动消息**（不占用被动回复次数；每群每天最多 1000 条）",
+      "间隔下限 3 秒（官方单关系 20/qpm 限制，个人认证不提高）",
+    ]),
+    "",
+    分区("开关"),
+    灰块([蓝链([
+      ["开启循环任务", "开启任务"], ["关闭循环任务", "关闭任务"],
+      ["开启循环通知", "开启通知"], ["关闭循环通知", "关闭通知"],
+    ])]),
+    "",
+    分区("查看 / 删除 / 清空"),
+    灰块([蓝链([
+      ["查看循环任务", "查看全部"], ["查看循环任务#1", "查看 ID 1"],
+      ["删除循环任务#1", "删 ID 1"], ["清空循环任务", "清空本群"],
+    ])]),
+    "",
+    分区("添加任务"),
+    灰块([
+      "格式：`添加循环任务#间隔秒#内容`（内容里的 @ 会被识别）",
+      蓝链([["添加循环任务#3#示例内容", "添加示例任务"]]),
+    ]),
+    "",
+    分区("修改任务"),
+    灰块([
+      "设置循环间隔#任务ID#秒数、设置循环内容#任务ID#新内容",
+      "设置循环时间#秒数（一轮结束后到下一轮的等待）",
+      蓝链([["设置循环间隔#1#5", "改间隔"], ["设置循环内容#1#新内容", "改内容"], ["设置循环时间#60", "改组间隔"]]),
+    ]),
+    "",
+    分区("执行规则"),
+    灰块(["按 ID 1→2→3… 依次执行；全部跑完才等「组间隔」开下一轮。", "删除中间 ID 后，后面的 ID 自动补位。"]),
+    "",
+    页脚(),
+  ].join("\n");
+}
+
 // ============ 🗑️ 清空操作 ============
 function CeClear(n) {
   return [
@@ -1262,7 +1340,7 @@ const Te = /^(添加|删除|清空)(?!.*延时毫秒)(?!.*延时)(精准|模糊)
 const Ee2 = /^(添加|删除|清空)延时(精准|模糊)问答(?:#([^\r\n#]+)(?:#([\s\S]*))?)?$/;
 const EeMs = /^(添加|删除|清空)延时毫秒(精准|模糊)问答(?:#([^\r\n#]+)(?:#([\s\S]*))?)?$/;
 
-const CMD_SUB = /^问答系统[-\s_]?(主人|回复|本群|全局|私聊|延时|清空)(管理)?$/;
+const CMD_SUB = /^问答系统[-\s_]?(主人|回复|本群|全局|私聊|延时|循环|清空)(管理)?$/;
 const CMD_MAIN = /^问答系统$/;
 
 const CMD_ADD_MASTER = /^加主人[\s+#：:]*(\S+)$/;
@@ -1638,6 +1716,120 @@ async function 切换更新源(n, e, t, 参数 = "") {
   ].join("\n"), buildKeyboard([更新下载源表.map((x) => kbBtn(`qa_src_${x.键}`, x.名, `问答更新源#${x.键}`))]));
 }
 
+/**
+ * 循环任务指令处理（v1.4.3）。返回 true 表示已消费该指令。
+ * 权限：主人 + 本群群主/管理员（B）；仅群聊；发送全部走主动消息。
+ */
+async function 处理循环指令(n, e, t, r, rRaw) {
+  const 循 = r.match(/^(开启|关闭)循环任务$/);
+  const 通 = r.match(/^(开启|关闭)循环通知$/);
+  const 清 = /^清空循环任务$/.test(r);
+  const 看 = r.match(/^查看循环任务(?:#(\d+))?$/);
+  const 删 = r.match(/^删除循环任务#(\d+)$/);
+  const 加 = r.match(/^添加循环任务#(\d+)#([\s\S]+)$/);
+  const 改隔 = r.match(/^设置循环间隔#(\d+)#(\d+)$/);
+  const 改文 = r.match(/^设置循环内容#(\d+)#([\s\S]+)$/);
+  const 改时 = r.match(/^设置循环时间#(\d+)$/);
+  if (!循 && !通 && !清 && !看 && !删 && !加 && !改隔 && !改文 && !改时) return false;
+
+  if (t.scope !== "group") {
+    await _(n, t, e, 反馈("范围限制", ["循环任务仅支持在群聊中使用。"]));
+    return true;
+  }
+  if (!B(n, e)) {
+    await _(n, t, e, 反馈("权限不足", ["只有主人或本群群主/管理员才能使用循环任务。"]));
+    return true;
+  }
+  const gid = S(e) || "unknown";
+
+  // 开关：开轮（立即发第一条）/ 停止并落盘
+  if (循) {
+    const 开 = 循[1] === "开启";
+    const 组 = 循环读组(n, gid) || { 开启: false, 通知: false, 组间隔: 60, 任务: [], 游标: 0, 下次: 0, 创建者: "" };
+    组.开启 = 开;
+    if (!开) { 组.下次 = 0; 循环停止(n, gid); }
+    循环写组(n, gid, 组);
+    if (开 && 组.任务.length) 循环开轮(n, gid, { 立即: true });
+    const 提 = 开 ? (组.任务.length ? `已开启，本轮将从第 1 条开始执行。` : "已开启，请先添加任务。") : "已关闭，本群循环任务停止。";
+    await _(n, t, e, 反馈(开 ? "循环任务已开启" : "循环任务已关闭", [提]));
+    return true;
+  }
+
+  if (通) {
+    const 开 = 通[1] === "开启";
+    const 组 = 循环读组(n, gid) || { 开启: false, 通知: false, 组间隔: 60, 任务: [], 游标: 0, 下次: 0, 创建者: "" };
+    组.通知 = 开;
+    循环写组(n, gid, 组);
+    await _(n, t, e, 反馈(开 ? "轮前通知已开启" : "轮前通知已关闭", [开 ? "每轮开始前会发送一条通知到本群。" : "不再发送轮前通知。"]));
+    return true;
+  }
+
+  if (清) {
+    循环停止(n, gid);
+    循环删组(n, gid);
+    await _(n, t, e, 反馈("已清空循环任务", ["本群全部任务已删除，开关与设置已重置。"]));
+    return true;
+  }
+
+  if (看) {
+    const 组 = 循环读组(n, gid);
+    if (!组 || !组.任务.length) { await _(n, t, e, 反馈("暂无循环任务", ["先发「添加循环任务#间隔秒#内容」。"])); return true; }
+    const id = 看[1] ? Number(看[1]) : 0;
+    if (id && (id < 1 || id > 组.任务.length)) { await _(n, t, e, 反馈("查看失败", [`没有 ID ${id} 的任务，当前共 ${组.任务.length} 条。`])); return true; }
+    const 行 = id ? [组.任务[id - 1]] : 组.任务;
+    const 明细 = 行.map((x, k) => `**${id || k + 1}.** 间隔 ${x.间隔} 秒 · ${x.mention ? "含艾特 · " : ""}${x.内容.slice(0, 60)}${x.内容.length > 60 ? "…" : ""}`);
+    明细.unshift(`状态：**${组.开启 ? "运行中" : "已关闭"}** · 通知：**${组.通知 ? "开" : "关"}** · 组间隔：**${组.组间隔} 秒**`);
+    await _(n, t, e, 反馈(`循环任务${id ? ` #${id}` : "列表"}`, 明细));
+    return true;
+  }
+
+  if (删) {
+    const 组 = 循环读组(n, gid);
+    if (!组 || !循环删任务(组, 删[1])) { await _(n, t, e, 反馈("删除失败", ["没有这个 ID，可先发「查看循环任务」。"])); return true; }
+    循环写组(n, gid, 组);
+    if (组.开启 && 组.任务.length) 循环开轮(n, gid, { 立即: true });
+    await _(n, t, e, 反馈("已删除循环任务", [`ID ${删[1]} 已删除，后面的 ID 已自动补位。`]));
+    return true;
+  }
+
+  if (加) {
+    const 校 = 循环校验间隔(加[1]);
+    if (!校.ok) { await _(n, t, e, 反馈("添加失败", [校.reason])); return true; }
+    const 内容原 = String(加[2] || "");
+    const 被艾特 = 取被艾特者(e, 内容原).join(",");
+    const 内容 = 剥艾特标记(内容原);
+    if (!内容.trim() && !被艾特) { await _(n, t, e, 反馈("添加失败", ["任务内容不能为空。"])); return true; }
+    const 组 = 循环读组(n, gid) || { 开启: false, 通知: false, 组间隔: 60, 任务: [], 游标: 0, 下次: 0, 创建者: "" };
+    const 新ID = 循环加任务(组, 校.value, 内容, 被艾特);
+    if (!组.创建者) 组.创建者 = j(e) || "";
+    循环写组(n, gid, 组);
+    if (组.开启) 循环开轮(n, gid, { 立即: true });
+    await _(n, t, e, 反馈("已添加循环任务", [`ID：**${新ID}**`, `间隔：**${校.value} 秒**`, `内容：**${await An(n, 内容, 80)}**`, 被艾特 ? "艾特：已识别" : ""]));
+    return true;
+  }
+
+  if (改隔 || 改文 || 改时) {
+    const 组 = 循环读组(n, gid);
+    if (!组) { await _(n, t, e, 反馈("设置失败", ["本群还没有循环任务。"])); return true; }
+    if (改时) {
+      const v = Number(改时[1]);
+      if (!Number.isInteger(v) || v < 1 || v > 循环限制.最大间隔) { await _(n, t, e, 反馈("设置失败", [`组间隔需为 1–${循环限制.最大间隔} 的整数秒。`])); return true; }
+      组.组间隔 = v;
+      循环写组(n, gid, 组);
+      await _(n, t, e, 反馈("已设置组间隔", [`一轮结束后等待 **${v} 秒** 再开下一轮。`]));
+      return true;
+    }
+    const id = 改隔 ? 改隔[1] : 改文[1];
+    if (!循环设任务(组, id, 改隔 ? "间隔" : "内容", 改隔 ? Number(改隔[2]) : String(改文[2]))) {
+      await _(n, t, e, 反馈("设置失败", [`没有 ID ${id} 的任务。`])); return true;
+    }
+    循环写组(n, gid, 组);
+    await _(n, t, e, 反馈(改隔 ? "已设置任务间隔" : "已设置任务内容", [`ID **${id}** 已更新。`]));
+    return true;
+  }
+  return false;
+}
+
 async function We(n, e, t) {
   // 命令匹配与答案保留分开：trimEnd 只用于匹配指令（否则「 /问答系统 」尾部空格会让正则不匹配），
   // 原串 rRaw 保留空格，供添加问答时原样入库。
@@ -1646,6 +1838,30 @@ async function We(n, e, t) {
   // 被 trimEnd 去掉的尾部空白，回填到答案里，保证「#答案 」的空格原样入库
   const 尾空白 = rRaw.slice(r.length);
   if (!r) return !1;
+
+  // ============ 循环任务（v1.4.3） ============
+  if (await 处理循环指令(n, e, t, r, rRaw)) return !0;
+
+  // ============ 复读（仅主人；纯文本 / 有艾特用 Markdown） ============
+  const 复读 = rRaw.match(/^复读([\s\S]*)$/);
+  if (复读) {
+    if (!P(n, e)) { await _(n, t, e, 反馈("权限不足", ["复读仅主人可用，群主 / 管理员不能使用。"])); return !0; }
+    let 文 = 复读[1];
+    // 支持「复读+内容」「复读＋内容」「复读 内容」，只剥掉紧贴「复读」的分隔符
+    文 = 文.replace(/^[+＋\s\u3000]+/, "");
+    if (!文.trim()) { await _(n, t, e, 反馈("复读失败", ["请提供要复读的内容，例如「复读+你好」。"])); return !0; }
+    const 被艾特 = 取被艾特者(e, 文);
+    const 纯文 = 剥艾特标记(文);
+    if (被艾特.length) {
+      // 有艾特：<qqbot-at-user> 只在 Markdown 生效（官方 text-chain 文档）
+      const 标签 = 被艾特.map(艾特标签).filter(Boolean).join(" ");
+      await G(n, t, `${标签}\n${纯文}`);
+    } else {
+      // 无艾特：纯文本 msg_type=0，不加任何额外文字
+      await G(n, t, 纯文, void 0, "plain");
+    }
+    return !0;
+  }
 
   // ============ 在线更新（仅主人） ============
   if (CMD_UPDATE_CHECK.test(r)) {
@@ -1792,6 +2008,13 @@ async function We(n, e, t) {
     if (section === "主人") {
       if (!isOwnerOnly(n, e)) { await _(n, t, e, 反馈("权限不足", ["只有固定操作者才能打开主人管理板块。"])); return true; }
       await _(n, t, e, CeMaster(n), KB_MASTER);
+      return true;
+    }
+
+    if (section === "循环") {
+      if (t.scope !== "group") { await _(n, t, e, 反馈("范围限制", ["循环任务仅支持在群聊中使用。"])); return true; }
+      if (!B(n, e)) { await _(n, t, e, 反馈("权限不足", ["只有主人或本群群主/管理员才能打开循环任务板块。"])); return true; }
+      await _(n, t, e, CeLoop(n, 循环读组(n, S(e))));
       return true;
     }
 
@@ -1974,8 +2197,25 @@ const Ke = [
   { key: "replyAtPrivate", type: "boolean", label: "私聊回复带艾特", description: "私聊环境是否带艾特，默认开启", default: true }
 ], xe = Ke;
 
+/** 循环任务发送器：主动消息，遵循全局「纯文本 / 带艾特」设置，支持内容里的艾特 */
+async function 发循环消息(n, gid, 任, 组) {
+  const 目标 = { scope: "group", group_openid: gid };
+  // 轮前通知：每轮开始前一次，先于第一条任务
+  if (组.游标 === 0 && 组.通知) await G主动纯文本(n, 目标, `⏰ 本轮循环任务即将开始（共 ${组.任务.length} 条）`);
+  const 被艾特 = String(任.mention || '').split(',').map((x) => R(x)).filter(Boolean);
+  const atReply = getAtReplySetting(n, 目标);
+  // 带艾特模式：创建者 + 内容里被 @ 的人；纯文本模式：只 @ 内容里的人
+  const 创建者 = atReply ? R(组.创建者) : '';
+  const 标签组 = [创建者, ...被艾特].filter(Boolean);
+  const 标签 = [...new Set(标签组)].map(艾特标签).filter(Boolean).join(' ');
+  if (标签) await G主动MD(n, 目标, `${标签}\n${任.内容}`);
+  else await G主动纯文本(n, 目标, 任.内容);
+}
+
 async function ve(n) {
   n.logger?.info?.(`[GF_qa] 官方问答插件已加载 v${本插件版本(n)}`);
+  循环配置({ 发送: 发循环消息, 日志: (x) => n.logger?.warn?.(x) });
+  try { 循环恢复(n); } catch (e) { n.logger?.warn?.("[GF_qa] 循环任务恢复失败:", e?.message || e); }
   try {
     注册网页后台(n, {
       当前版本: () => 本插件版本(n),
@@ -1988,7 +2228,7 @@ async function ve(n) {
   } catch (err) { n.logger?.warn?.("[GF_qa] 网页控制台注册失败:", err?.message || err); }
 }
 
-async function nt(n) { he(), n.logger?.info?.("[GF_qa] 插件已卸载"); }
+async function nt(n) { he(), 循环停止全部(), n.logger?.info?.("[GF_qa] 插件已卸载"); }
 
 async function et(n, e) {
   if (!e || typeof e != "object" || (dn(e, n.logger), !ne(e))) return;
