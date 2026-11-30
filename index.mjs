@@ -17,6 +17,10 @@ import {
 import {
   记录 as 消息记录, 选取 as 消息选取, 清理 as 消息清理, 统计 as 消息统计
 } from "./lib/msgid.mjs";
+import {
+  板块表 as 板块列表, 归一 as 板块归一, 开 as 板块开, 关 as 板块关,
+  是否开 as 板块是否开, 状态 as 板块状态, 是仅主人 as 板块仅主人
+} from "./lib/section.mjs";
 
 function R(n) { return String(n ?? "").trim(); }
 
@@ -30,7 +34,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.4.5";
+  return "1.4.6";
 }
 
 function getConfig(n) {
@@ -911,7 +915,18 @@ function parseStoredEntry(raw) {
   const delayParts = delayField.split(延迟分隔);
   const delay = parseInt(delayParts[0], 10) || 0;
   const gap = delayParts.length > 1 ? (parseInt(delayParts[1], 10) || 0) : 0;
-  return { answer: answers[0] || answerField, delay, at, mention, answers, gap };
+  // 延迟字段原样返回：毫秒延迟() 靠 \u0004 区分「旧秒版(×1000)」与「新毫秒版(不乘)」
+  return { answer: answers[0] || answerField, delay, at, mention, answers, gap, 延迟字段: delayField };
+}
+
+/**
+ * 秒/毫秒的延迟统一成毫秒。
+ * 旧格式：延时(秒)问答的 delay 存的是秒 → 需要 ×1000；
+ * 新格式（v1.4.0 多答案）：fnDelay 统一存毫秒，且延迟字段带 \u0004 间隔标记 → 不能再 ×1000。
+ * 用 \u0004 做版本区分，避免秒版多答案被放大 1000 倍导致插件「卡住」。
+ */
+function 毫秒延迟(p) {
+  return String(p?.延迟字段 || '').includes('\u0004') ? p.delay : p.delay * 1000;
 }
 
 function $e(n, e) {
@@ -919,8 +934,8 @@ function $e(n, e) {
   const 组 = (p) => ({ answer: p.answer, delay: 0, at: p.at, mention: p.mention, answers: p.answers, gap: p.gap });
   if (n.精准[e]) return { type: "精准", ...组(parseStoredEntry(n.精准[e])) };
   for (const t of Object.keys(n.模糊)) if (t && e.includes(t)) return { type: "模糊", ...组(parseStoredEntry(n.模糊[t])) };
-  if (n.延时精准[e]) { const p = parseStoredEntry(n.延时精准[e]); return { type: "延时精准", answer: p.answer, delay: p.delay * 1000, at: p.at, mention: p.mention, answers: p.answers, gap: p.gap }; }
-  for (const t of Object.keys(n.延时模糊)) if (t && e.includes(t)) { const p = parseStoredEntry(n.延时模糊[t]); return { type: "延时模糊", answer: p.answer, delay: p.delay * 1000, at: p.at, mention: p.mention, answers: p.answers, gap: p.gap }; }
+  if (n.延时精准[e]) { const p = parseStoredEntry(n.延时精准[e]); return { type: "延时精准", answer: p.answer, delay: 毫秒延迟(p), at: p.at, mention: p.mention, answers: p.answers, gap: p.gap }; }
+  for (const t of Object.keys(n.延时模糊)) if (t && e.includes(t)) { const p = parseStoredEntry(n.延时模糊[t]); return { type: "延时模糊", answer: p.answer, delay: 毫秒延迟(p), at: p.at, mention: p.mention, answers: p.answers, gap: p.gap }; }
   if (n.延时毫秒精准[e]) { const p = parseStoredEntry(n.延时毫秒精准[e]); return { type: "延时毫秒精准", answer: p.answer, delay: p.delay, at: p.at, mention: p.mention, answers: p.answers, gap: p.gap }; }
   for (const t of Object.keys(n.延时毫秒模糊)) if (t && e.includes(t)) { const p = parseStoredEntry(n.延时毫秒模糊[t]); return { type: "延时毫秒模糊", answer: p.answer, delay: p.delay, at: p.at, mention: p.mention, answers: p.answers, gap: p.gap }; }
   return null;
@@ -1128,8 +1143,10 @@ function CeUser() {
 }
 
 // ============ 主菜单 ============
-function CeMain(n) {
+function CeMain(n, gid, ctx) {
   const identity = n.fixedOwner ? "固定操作者" : (n.owner ? "主人" : "群管理员");
+  // 注意：n 是菜单配置对象（无 dataPath），板块开关必须用真正的 ctx 读盘
+  const 板块开 = (x) => !gid || 板块是否开(ctx || n, gid, x);
   const e = [
     大标题("问答系统 · 主菜单"),
     "",
@@ -1141,18 +1158,19 @@ function CeMain(n) {
   const 板块 = [];
   if (n.fixedOwner) 板块.push(["主人管理", "添加 / 删除主人，查看列表", [["问答系统-主人", "👑 主人管理"]]]);
   if (n.owner || (n.group && n.manageGroup)) 板块.push(["回复模式", "全局 / 本群 / 私聊独立设置", [["问答系统-回复", "🎭 回复模式"]]]);
-  if (n.group && n.manageGroup) 板块.push(["本群问答", "添加 / 删除 / 清空本群词库", [["问答系统-本群", "📚 本群问答"]]]);
+  if (n.group && n.manageGroup && 板块开("本群问答")) 板块.push(["本群问答", "添加 / 删除 / 清空本群词库", [["问答系统-本群", "📚 本群问答"]]]);
   if (n.owner) {
-    板块.push(["全局问答", "添加 / 删除 / 清空全局词库", [["问答系统-全局", "🌍 全局问答"]]]);
-    板块.push(["私聊问答", "添加 / 删除 / 清空私聊词库", [["问答系统-私聊", "💬 私聊问答"]]]);
+    if (板块开("全局问答")) 板块.push(["全局问答", "添加 / 删除 / 清空全局词库", [["问答系统-全局", "🌍 全局问答"]]]);
+    if (板块开("私聊问答")) 板块.push(["私聊问答", "添加 / 删除 / 清空私聊词库", [["问答系统-私聊", "💬 私聊问答"]]]);
   }
-  if (n.group && n.manageGroup) 板块.push(["延时问答", "秒 / 毫秒两种延迟", [["问答系统-延时", "⏱️ 延时问答"]]]);
+  if (n.group && n.manageGroup && 板块开("本群延迟问答")) 板块.push(["延时问答", "秒 / 毫秒两种延迟", [["问答系统-延时", "⏱️ 延时问答"]]]);
   if (n.group && n.manageGroup) 板块.push(["循环任务", "本群定时循环 · 主动消息", [["问答系统-循环", "🔁 循环任务"]]]);
   if (n.owner) {
-    板块.push(["取 ID", "取被艾特用户的 OpenID（多个）", [["问答系统-取ID", "🆔 取 ID"]]]);
-    板块.push(["复读", "只发送原文，仅主人可用", [["问答系统-复读", "🔁 复读"]]]);
+    if (true) 板块.push(["取 ID", "取被艾特用户的 OpenID（多个）", [["问答系统-取ID", "🆔 取 ID"]]]);
+    if (true) 板块.push(["复读", "只发送原文，仅主人可用", [["问答系统-复读", "🔁 复读"]]]);
   }
   if (n.owner) 板块.push(["清空操作", "一键清空全部词库（不可撤销）", [["问答系统-清空", "🗑️ 清空操作"]]]);
+  if (n.group && n.manageGroup) 板块.push(["板块开关", "本群各板块独立开关", [["问答系统-板块", "⚙️ 板块开关"]]]);
   for (const [名, 说明, 链接] of 板块) e.push(灰块([`**${名}** · ${说明}`, 蓝链(链接)]), "");
   if (n.owner) {
     e.push(分区("版本与更新"));
@@ -1163,7 +1181,12 @@ function CeMain(n) {
   }
   e.push(分区("快速查看"));
   e.push(灰块([蓝链([["问答词列表#1", "查看问答词列表"], ["我的账号", "我的 OpenID"]])]), "");
-  if (n.owner) e.push(灰块(["主人工具：", 蓝链([["问答系统-取ID", "取被艾特者 ID"], ["问答系统-复读", "复读"]])]), "");
+  if (n.owner) {
+    const 工具 = [];
+    if (true) 工具.push(["问答系统-取ID", "取被艾特者 ID"]);
+    if (true) 工具.push(["问答系统-复读", "复读"]);
+    if (工具.length) e.push(灰块(["主人工具：", 蓝链(工具)]), "");
+  }
   e.push(灰块(["指令前可加 `/`，例如 `/问答系统`、`/添加精准问答#你好#你好呀`。"]));
   e.push(页脚());
   return e.join("\n");
@@ -1374,6 +1397,36 @@ function CeLoop(n, 组) {
   ].join("\n");
 }
 
+// ============ ⚙️ 板块开关（仅主人/群主/管理员） ============
+function Ce板块(n, gid) {
+  const 列 = 板块状态(n, gid);
+  return [
+    大标题("问答板块开关 · 本群"),
+    "",
+    分区("状态（默认全开）"),
+    灰块(列.map((x) => `${x.开 ? "✅" : "❌"} **${x.键}** · ${x.开 ? "开启" : "关闭"}${x.仅主人 ? "（仅主人）" : ""}`)),
+    "",
+    分区("本群问答 / 本群延迟问答"),
+    灰块([蓝链([
+      ["关闭本群问答", "关本群问答"], ["开启本群问答", "开本群问答"],
+      ["关闭本群延迟问答", "关本群延迟"], ["开启本群延迟问答", "开本群延迟"],
+    ])]),
+    "",
+    分区("全局问答 / 私聊问答（仅主人）"),
+    灰块([蓝链([
+      ["关闭全局问答", "关全局问答"], ["开启全局问答", "开全局问答"],
+      ["关闭私聊问答", "关私聊问答"], ["开启私聊问答", "开私聊问答"],
+    ])]),
+    "",
+    灰块([蓝链([["查看板块开关", "查看状态"]])]),
+    "",
+    分区("说明"),
+    灰块(["关闭后该板块的指令与菜单入口将不可使用。", "本群问答 / 本群延迟问答：主人 / 群主 / 管理员可操作。", "全局问答 / 私聊问答：仅主人可操作。"]),
+    "",
+    页脚(),
+  ].join("\n");
+}
+
 // ============ 🆔 取 ID（仅主人） ============
 function Ce取ID(n) {
   return [
@@ -1430,7 +1483,7 @@ const Te = /^(添加|删除|清空)(?!.*延时毫秒)(?!.*延时)(精准|模糊)
 const Ee2 = /^(添加|删除|清空)延时(精准|模糊)问答(?:#([^\r\n#]+)(?:#([\s\S]*))?)?$/;
 const EeMs = /^(添加|删除|清空)延时毫秒(精准|模糊)问答(?:#([^\r\n#]+)(?:#([\s\S]*))?)?$/;
 
-const CMD_SUB = /^问答系统[-\s_]?(主人|回复|本群|全局|私聊|延时|循环|取ID|取id|复读|清空)(管理)?$/;
+const CMD_SUB = /^问答系统[-\s_]?(主人|回复|本群|全局|私聊|延时|循环|取ID|取id|复读|板块|清空)(管理)?$/;
 const CMD_MAIN = /^问答系统$/;
 
 const CMD_ADD_MASTER = /^加主人[\s+#：:]*(\S+)$/;
@@ -1807,6 +1860,58 @@ async function 切换更新源(n, e, t, 参数 = "") {
 }
 
 /**
+ * 板块开关指令（v1.4.6，只针对问答类四个板块）：
+ *   开启/关闭本群问答、开启/关闭本群延迟问答（兼容"延时"）、
+ *   开启/关闭全局问答、开启/关闭私聊问答（后两个仅主人）、查看板块开关。
+ * 本群隔离、默认全开。
+ */
+async function 处理板块开关(n, e, t, r) {
+  // 把「开启本群问答」等指令归一成「开启板块#本群问答」
+  let 规 = r;
+  const 直接 = r.match(/^(开启|关闭)(本群问答|本群延迟问答|本群延时问答|全局问答|私聊问答)$/);
+  if (直接) 规 = `${直接[1]}板块#${直接[2]}`;
+  const 开板 = 规.match(/^开启板块#?(.+)$/);
+  const 关板 = 规.match(/^关闭板块#?(.+)$/);
+  const 查看 = /^查看板块开关$/.test(r);
+  if (!开板 && !关板 && !查看) return false;
+  if (t.scope !== "group") { await _(n, t, e, 反馈("范围限制", ["板块开关仅支持在群聊中使用。"])); return true; }
+  if (!B(n, e)) { await _(n, t, e, 反馈("权限不足", ["只有主人或本群群主 / 管理员才能操作板块开关。"])); return true; }
+  const gid = S(e) || "unknown";
+  if (查看) {
+    const 列 = 板块状态(n, gid).map((x) => `**${x.键}** · ${x.开 ? "开启" : "关闭"}${x.仅主人 ? "（仅主人）" : ""}`);
+    await _(n, t, e, 反馈("板块开关 · 本群", 列));
+    return true;
+  }
+  const 名 = 开板 ? 开板[1] : 关板[1];
+  const 键 = 板块归一(名);
+  if (!键) {
+    await _(n, t, e, 反馈("操作失败", [`没有这个板块：「${名}」。`, `可用板块：${板块列表.map((x) => x.键).join('、')}。`]));
+    return true;
+  }
+  if (板块仅主人(键) && !P(n, e)) {
+    await _(n, t, e, 反馈("权限不足", [`「${键}」仅主人可以操作。`]));
+    return true;
+  }
+  if (开板) 板块开(n, gid, 键); else 板块关(n, gid, 键);
+  await _(n, t, e, 反馈(开板 ? "板块已开启" : "板块已关闭", [`「${键}」已${开板 ? "开启" : "关闭"}。`]));
+  return true;
+}
+
+/** 判断指令属于哪个已关闭的问答板块；未被关闭返回 null */
+function 判定关闭板块(n, e, t, r) {
+  if (t.scope !== "group") return null;
+  const gid = S(e) || "unknown";
+  const s = String(r || '');
+  let 板块 = null;
+  if (/^问答系统[-\s_]?全局/.test(s) || /^添加全局|^删除全局|^清空全局/.test(s) || /^(开启|关闭)全局问答$/.test(s)) 板块 = '全局问答';
+  else if (/^问答系统[-\s_]?私聊/.test(s) || /^添加私聊|^删除私聊|^清空私聊/.test(s) || /^(开启|关闭)私聊问答$/.test(s)) 板块 = '私聊问答';
+  else if (/^问答系统[-\s_]?延时/.test(s) || /延时(精准|模糊|毫秒)/.test(s) || /^(开启|关闭)本群(延迟|延时)问答$/.test(s)) 板块 = '本群延迟问答';
+  else if (/^问答系统[-\s_]?本群/.test(s) || /^(添加|删除|清空)(精准|模糊)问答/.test(s) || /^问答词列表|^详细问答词列表/.test(s) || /^(开启|关闭)本群问答$/.test(s)) 板块 = '本群问答';
+  if (!板块) return null;
+  return 板块是否开(n, gid, 板块) ? null : 板块;
+}
+
+/**
  * 循环任务指令处理（v1.4.3）。返回 true 表示已消费该指令。
  * 权限：主人 + 本群群主/管理员（B）；仅群聊；发送全部走主动消息。
  */
@@ -1958,6 +2063,15 @@ async function We(n, e, t) {
   // 被 trimEnd 去掉的尾部空白，回填到答案里，保证「#答案 」的空格原样入库
   const 尾空白 = rRaw.slice(r.length);
   if (!r) return !1;
+
+  // ============ 板块开关（v1.4.6，本群、默认开、主人/群主/管理员） ============
+  if (await 处理板块开关(n, e, t, r)) return !0;
+  // 板块被关闭 → 拦截该板块指令（开关指令本身不拦）
+  const 被关板块 = 判定关闭板块(n, e, t, r);
+  if (被关板块) {
+    await _(n, t, e, 反馈("板块已关闭", [`「${被关板块}」板块已被关闭。`, "请联系群主 / 管理员 / 主人开启，或发「查看板块开关」。"]));
+    return !0;
+  }
 
   // ============ 循环任务（v1.4.3） ============
   if (await 处理循环指令(n, e, t, r, rRaw)) return !0;
@@ -2147,6 +2261,12 @@ async function We(n, e, t) {
       return true;
     }
 
+    if (section === "板块") {
+      if (!B(n, e)) { await _(n, t, e, 反馈("权限不足", ["只有主人或本群群主/管理员才能打开板块开关。"])); return true; }
+      await _(n, t, e, Ce板块(n, S(e)));
+      return true;
+    }
+
     if (section === "取ID" || section === "取id") {
       if (!isOwner) { await _(n, t, e, 反馈("权限不足", ["取 ID 仅主人可用。"])); return true; }
       await _(n, t, e, Ce取ID(n));
@@ -2225,7 +2345,7 @@ async function We(n, e, t) {
       atReplyGlobal: cfg.replyAtGlobal !== false,
       atReplyGroup: t.scope === "group" ? getAtReplySetting(n, t) : false,
       atReplyPrivate: cfg.replyAtPrivate !== undefined ? cfg.replyAtPrivate : (cfg.replyAtGlobal !== false)
-    }), MAIN_KEYBOARD);
+    }, t.scope === "group" ? S(e) : "", n), MAIN_KEYBOARD);
     return true;
   }
 
