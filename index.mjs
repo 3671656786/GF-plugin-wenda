@@ -14,6 +14,9 @@ import {
   下次时间 as 循环下次时间, 配置 as 循环配置, 安排 as 循环安排, 停止 as 循环停止,
   停止全部 as 循环停止全部, 开轮 as 循环开轮, 推进 as 循环推进, 恢复 as 循环恢复, 限制 as 循环限制
 } from "./lib/loop.mjs";
+import {
+  记录 as 消息记录, 选取 as 消息选取, 清理 as 消息清理, 统计 as 消息统计
+} from "./lib/msgid.mjs";
 
 function R(n) { return String(n ?? "").trim(); }
 
@@ -27,7 +30,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.4.3";
+  return "1.4.4";
 }
 
 function getConfig(n) {
@@ -729,6 +732,30 @@ async function G主动纯文本(n, e, t) {
   return Mn(await Rn(n, 目标, { kind: "plain", content: o }));
 }
 
+/**
+ * 循环任务发送：优先用缓存的 msg_id 被动回复（随机 / 优先用户），不可用则回退主动。
+ * 被动回复 60 分钟内、每条最多 5 次（管理员 50），官方全量模式事件 id 可用于被动回复。
+ */
+async function G循环(n, gid, 文本, 优先用户 = '') {
+  const 目标 = { scope: "group", group_openid: gid };
+  const 命中 = 消息选取(gid, 优先用户);
+  if (命中) {
+    try {
+      // 把 msg_id 放到目标上，cn() 才会写进请求体；msg_seq 用选取时占用的序号
+      const 被动目标 = { ...目标, msg_id: 命中.id };
+      // 无艾特用纯文本（msg_type=0），有艾特才用 Markdown（官方 text-chain）
+      const 体 = /<qqbot-at-user /.test(文本)
+        ? { content: "1", msg_type: 2, markdown: { content: 文本 } }
+        : { content: 文本, msg_type: 0 };
+      return await Mn(await E(n, oe(被动目标), cn(被动目标, 体, 命中.seq)));
+    } catch (e) {
+      n.logger?.warn?.("[GF_qa] 循环任务被动回复失败，回退主动:", e?.message || e);
+    }
+  }
+  // 回退主动：纯文本优先（无艾特），有艾特标签则 Markdown
+  return /<qqbot-at-user /.test(文本) ? G主动MD(n, 目标, 文本) : G主动纯文本(n, 目标, 文本);
+}
+
 /** Markdown 主动消息（<qqbot-at-user> 艾特只在 Markdown 中生效，官方 text-chain 文档） */
 async function G主动MD(n, e, t) {
   const o = String(t ?? "").trim();
@@ -1277,7 +1304,7 @@ function CeDelay(n) {
 
 // ============ 🔁 循环任务菜单（保持现有 UI：大标题/分区/灰块/蓝字/页脚） ============
 function CeLoop(n, 组) {
-  const st = 组 || { 开启: false, 通知: false, 组间隔: 60, 任务: [] };
+  const st = 组 || { 开启: false, 通知: false, 组间隔: 60, 任务: [], 优先用户: '' };
   return [
     大标题("循环任务 · 本群"),
     "",
@@ -1285,7 +1312,8 @@ function CeLoop(n, 组) {
     灰块([
       `任务开关：**${st.开启 ? "已开启" : "已关闭"}** · 轮前通知：**${st.通知 ? "开启" : "关闭"}**`,
       `组间隔：**${st.组间隔} 秒** · 任务数：**${st.任务.length}**`,
-      "发送方式：**主动消息**（不占用被动回复次数；每群每天最多 1000 条）",
+      `被动回复：${st.优先用户 ? `优先用户 \`${st.优先用户}\`` : "随机挑选"}`,
+      "发送策略：优先用本群最近消息的 msg_id **被动回复**（每条最多 5 次 / 管理员 50 次，60 分钟有效）；优先用户无可用消息会找其他用户，完全没有则**回退主动消息**（每群每天最多 1000 条）。",
       "间隔下限 3 秒（官方单关系 20/qpm 限制，个人认证不提高）",
     ]),
     "",
@@ -1312,6 +1340,12 @@ function CeLoop(n, 组) {
       "设置循环间隔#任务ID#秒数、设置循环内容#任务ID#新内容",
       "设置循环时间#秒数（一轮结束后到下一轮的等待）",
       蓝链([["设置循环间隔#1#5", "改间隔"], ["设置循环内容#1#新内容", "改内容"], ["设置循环时间#60", "改组间隔"]]),
+    ]),
+    "",
+    分区("被动回复 · 优先用户"),
+    灰块([
+      "设置循环优先用户#openid（留空则随机）；查看循环优先用户；清除循环优先用户",
+      蓝链([["设置循环优先用户#OPENID", "设优先"], ["查看循环优先用户", "查看优先"], ["清除循环优先用户", "清除优先"]]),
     ]),
     "",
     分区("执行规则"),
@@ -1730,7 +1764,10 @@ async function 处理循环指令(n, e, t, r, rRaw) {
   const 改隔 = r.match(/^设置循环间隔#(\d+)#(\d+)$/);
   const 改文 = r.match(/^设置循环内容#(\d+)#([\s\S]+)$/);
   const 改时 = r.match(/^设置循环时间#(\d+)$/);
-  if (!循 && !通 && !清 && !看 && !删 && !加 && !改隔 && !改文 && !改时) return false;
+  const 设优 = r.match(/^设置循环优先用户#([\s\S]*)$/);
+  const 看优 = /^查看循环优先用户$/.test(r);
+  const 清优 = /^清除循环优先用户$/.test(r);
+  if (!循 && !通 && !清 && !看 && !删 && !加 && !改隔 && !改文 && !改时 && !设优 && !看优 && !清优) return false;
 
   if (t.scope !== "group") {
     await _(n, t, e, 反馈("范围限制", ["循环任务仅支持在群聊中使用。"]));
@@ -1825,6 +1862,33 @@ async function 处理循环指令(n, e, t, r, rRaw) {
     }
     循环写组(n, gid, 组);
     await _(n, t, e, 反馈(改隔 ? "已设置任务间隔" : "已设置任务内容", [`ID **${id}** 已更新。`]));
+    return true;
+  }
+
+  if (设优 || 看优 || 清优) {
+    const 组 = 循环读组(n, gid) || { 开启: false, 通知: false, 组间隔: 60, 任务: [], 游标: 0, 下次: 0, 创建者: "", 优先用户: '' };
+    if (设优) {
+      组.优先用户 = R(设优[1]);
+      循环写组(n, gid, 组);
+      const 统 = 消息统计(gid);
+      await _(n, t, e, 反馈("已设置循环优先用户", [
+        组.优先用户 ? `优先 OpenID：\`${组.优先用户}\`` : "已清除优先用户，恢复随机。",
+        `当前本群可用消息缓存：**${统.可回复}** 条。`,
+        "优先用户无可用消息时会找其他用户，完全没有才回退主动消息。",
+      ]));
+      return true;
+    }
+    if (看优) {
+      const 统 = 消息统计(gid);
+      await _(n, t, e, 反馈("循环优先用户", [
+        组.优先用户 ? `优先 OpenID：\`${组.优先用户}\`` : "未设置优先用户（当前随机挑选）。",
+        `可用消息缓存：**${统.可回复}** 条。`,
+      ]));
+      return true;
+    }
+    组.优先用户 = '';
+    循环写组(n, gid, 组);
+    await _(n, t, e, 反馈("已清除循环优先用户", ["恢复随机挑选可用消息。"]));
     return true;
   }
   return false;
@@ -2208,8 +2272,9 @@ async function 发循环消息(n, gid, 任, 组) {
   const 创建者 = atReply ? R(组.创建者) : '';
   const 标签组 = [创建者, ...被艾特].filter(Boolean);
   const 标签 = [...new Set(标签组)].map(艾特标签).filter(Boolean).join(' ');
-  if (标签) await G主动MD(n, 目标, `${标签}\n${任.内容}`);
-  else await G主动纯文本(n, 目标, 任.内容);
+  const 正文 = 标签 ? `${标签}\n${任.内容}` : 任.内容;
+  // 优先用户：设置后只用该用户最新消息做被动回复；未设置则随机挑缓存消息
+  await G循环(n, gid, 正文, R(组.优先用户 || ''));
 }
 
 async function ve(n) {
@@ -2237,6 +2302,8 @@ async function et(n, e) {
   let t;
   try { t = ee(e); }
   catch (r) { n.logger?.warn?.("[GF_qa] 无法解析发送目标:", r?.message || r); return; }
+  // 缓存本群消息 ID（官方全量模式事件 id 可用于被动回复），供循环任务随机/优先使用
+  try { if (t.scope === "group") 消息记录(n, e); } catch { /* 缓存失败不影响正常回复 */ }
   try {
     if (await We(n, e, t)) return;
     await Ye(n, e, t);
