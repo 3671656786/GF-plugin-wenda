@@ -30,7 +30,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.4.4";
+  return "1.4.5";
 }
 
 function getConfig(n) {
@@ -512,6 +512,20 @@ function 取被艾特者(n, 答案文本 = '') {
     const 正 = String(n?.content ?? '').replace(开头机器人艾特, '');
     const i = 正.lastIndexOf('#');
     收标记(i >= 0 ? 正.slice(i + 1) : 正);
+  }
+  return 结果;
+}
+
+/** 取消息里所有被艾特的用户（官方 event.mentions[]，排除机器人自身），含昵称 */
+function 取被艾特详情(n) {
+  const 列 = Array.isArray(n?.mentions) ? n.mentions : [];
+  const 结果 = [], 见 = new Set();
+  for (const m of 列) {
+    if (!m || m.bot === true || m.is_you === true) continue;
+    const id = R(m.member_openid || m.user_openid || m.id || m.union_openid);
+    if (!id || 见.has(id)) continue;
+    见.add(id);
+    结果.push({ id, 名: R(m.username || m.member_nickname || '') });
   }
   return 结果;
 }
@@ -1134,6 +1148,10 @@ function CeMain(n) {
   }
   if (n.group && n.manageGroup) 板块.push(["延时问答", "秒 / 毫秒两种延迟", [["问答系统-延时", "⏱️ 延时问答"]]]);
   if (n.group && n.manageGroup) 板块.push(["循环任务", "本群定时循环 · 主动消息", [["问答系统-循环", "🔁 循环任务"]]]);
+  if (n.owner) {
+    板块.push(["取 ID", "取被艾特用户的 OpenID（多个）", [["问答系统-取ID", "🆔 取 ID"]]]);
+    板块.push(["复读", "只发送原文，仅主人可用", [["问答系统-复读", "🔁 复读"]]]);
+  }
   if (n.owner) 板块.push(["清空操作", "一键清空全部词库（不可撤销）", [["问答系统-清空", "🗑️ 清空操作"]]]);
   for (const [名, 说明, 链接] of 板块) e.push(灰块([`**${名}** · ${说明}`, 蓝链(链接)]), "");
   if (n.owner) {
@@ -1145,6 +1163,7 @@ function CeMain(n) {
   }
   e.push(分区("快速查看"));
   e.push(灰块([蓝链([["问答词列表#1", "查看问答词列表"], ["我的账号", "我的 OpenID"]])]), "");
+  if (n.owner) e.push(灰块(["主人工具：", 蓝链([["问答系统-取ID", "取被艾特者 ID"], ["问答系统-复读", "复读"]])]), "");
   e.push(灰块(["指令前可加 `/`，例如 `/问答系统`、`/添加精准问答#你好#你好呀`。"]));
   e.push(页脚());
   return e.join("\n");
@@ -1355,6 +1374,43 @@ function CeLoop(n, 组) {
   ].join("\n");
 }
 
+// ============ 🆔 取 ID（仅主人） ============
+function Ce取ID(n) {
+  return [
+    大标题("取 ID · 被艾特用户"),
+    "",
+    分区("用法"),
+    灰块([
+      "发 `他的openid` 并 @ 一个或多个用户，机器人会列出他们的 OpenID。",
+      "仅主人可用；支持一次取多个。",
+    ]),
+    "",
+    分区("示例"),
+    灰块([蓝链([["他的openid", "取 ID（再 @ 用户）"], ["我的账号", "取自己的 OpenID"]])]),
+    "",
+    页脚(),
+  ].join("\n");
+}
+
+// ============ 🔁 复读（仅主人） ============
+function Ce复读(n) {
+  return [
+    大标题("复读 · 仅主人"),
+    "",
+    分区("用法"),
+    灰块([
+      "发 `复读+内容`，机器人只发送原文，不加任何额外文字。",
+      "无艾特 → 纯文本；有艾特 → Markdown 并保留艾特标签。",
+      "仅主人可用，群主 / 管理员不能使用。",
+    ]),
+    "",
+    分区("示例"),
+    灰块([蓝链([["复读+你好", "复读示例"], ["复读+@", "复读并艾特（再补内容）"]])]),
+    "",
+    页脚(),
+  ].join("\n");
+}
+
 // ============ 🗑️ 清空操作 ============
 function CeClear(n) {
   return [
@@ -1374,7 +1430,7 @@ const Te = /^(添加|删除|清空)(?!.*延时毫秒)(?!.*延时)(精准|模糊)
 const Ee2 = /^(添加|删除|清空)延时(精准|模糊)问答(?:#([^\r\n#]+)(?:#([\s\S]*))?)?$/;
 const EeMs = /^(添加|删除|清空)延时毫秒(精准|模糊)问答(?:#([^\r\n#]+)(?:#([\s\S]*))?)?$/;
 
-const CMD_SUB = /^问答系统[-\s_]?(主人|回复|本群|全局|私聊|延时|循环|清空)(管理)?$/;
+const CMD_SUB = /^问答系统[-\s_]?(主人|回复|本群|全局|私聊|延时|循环|取ID|取id|复读|清空)(管理)?$/;
 const CMD_MAIN = /^问答系统$/;
 
 const CMD_ADD_MASTER = /^加主人[\s+#：:]*(\S+)$/;
@@ -1927,6 +1983,22 @@ async function We(n, e, t) {
     return !0;
   }
 
+  // ============ 取 ID（仅主人；支持多个艾特） ============
+  // 正文里的 @ 标记（<qqbot-at-user …/> / <@openid>）先剥掉再匹配，openid 从 event.mentions[] 取
+  const 取ID = /^他的openid(?:[+＋]?\s*)?$/i.test(剥艾特标记(r).trim());
+  if (取ID) {
+    if (!P(n, e)) { await _(n, t, e, 反馈("权限不足", ["取 ID 仅主人可用。"])); return !0; }
+    const 人 = 取被艾特详情(e);
+    if (!人.length) {
+      await _(n, t, e, 反馈("取 ID 失败", ["没有识别到被艾特的用户。", "请发「他的openid」并 @ 一个或多个用户。"]));
+      return !0;
+    }
+    const 明细 = 人.map((x) => `${x.名 ? `**${x.名}** · ` : ""}\`${x.id}\``);
+    明细.push(`共 **${人.length}** 位。`);
+    await _(n, t, e, 反馈("被艾特用户的 OpenID", 明细));
+    return !0;
+  }
+
   // ============ 在线更新（仅主人） ============
   if (CMD_UPDATE_CHECK.test(r)) {
     if (!P(n, e)) return true;
@@ -2072,6 +2144,18 @@ async function We(n, e, t) {
     if (section === "主人") {
       if (!isOwnerOnly(n, e)) { await _(n, t, e, 反馈("权限不足", ["只有固定操作者才能打开主人管理板块。"])); return true; }
       await _(n, t, e, CeMaster(n), KB_MASTER);
+      return true;
+    }
+
+    if (section === "取ID" || section === "取id") {
+      if (!isOwner) { await _(n, t, e, 反馈("权限不足", ["取 ID 仅主人可用。"])); return true; }
+      await _(n, t, e, Ce取ID(n));
+      return true;
+    }
+
+    if (section === "复读") {
+      if (!isOwner) { await _(n, t, e, 反馈("权限不足", ["复读仅主人可用。"])); return true; }
+      await _(n, t, e, Ce复读(n));
       return true;
     }
 
