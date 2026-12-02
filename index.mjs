@@ -37,7 +37,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.5.0";
+  return "1.5.1";
 }
 
 function getConfig(n) {
@@ -1028,7 +1028,8 @@ function buildKeyboard(rows) {
 const MAIN_KEYBOARD = buildKeyboard([[
   kbBtn("qa_btn_menu", "问答菜单", "问答菜单"),
   kbBtn("qa_btn_list", "问答词列表", "问答词列表#1"),
-  kbBtn("qa_btn_me", "我的账号", "我的账号")
+  kbBtn("qa_btn_me", "我的账号", "我的账号"),
+  kbBtn("qa_btn_help", "❓ 帮助", "问答系统-帮助", 0)
 ]]);
 
 // 各板块菜单底部的键盘按钮（点击把指令填进聊天栏，不自动发送）
@@ -1074,6 +1075,39 @@ const KB_DELAY = buildKeyboard([
 
 const KB_CLEAR = buildKeyboard([
   [kbBtn("qa_c_p", "清空全部精准", "清空全部精准问答", 0), kbBtn("qa_c_f", "清空全部模糊", "清空全部模糊问答", 0)],
+  BACK_ROW
+]);
+
+// v1.5.1：补齐全菜单键盘按钮（此前 循环/板块/取ID/复读 四个菜单只有蓝字、无按钮）
+const KB_LOOP = buildKeyboard([
+  [kbBtn("qa_l_on", "▶️ 开启任务", "开启循环任务"), kbBtn("qa_l_off", "⏹️ 关闭任务", "关闭循环任务")],
+  [kbBtn("qa_l_view", "📋 查看任务", "查看循环任务", 0), kbBtn("qa_l_add", "➕ 添加任务", "添加循环任务#3#示例内容")],
+  [kbBtn("qa_l_notice_on", "开启通知", "开启循环通知"), kbBtn("qa_l_notice_off", "关闭通知", "关闭循环通知")],
+  [kbBtn("qa_l_set优", "设优先用户", "设置循环优先用户#OPENID"), kbBtn("qa_l_see优", "查看优先用户", "查看循环优先用户", 0), kbBtn("qa_l_clr优", "清除优先用户", "清除循环优先用户", 0)],
+  BACK_ROW
+]);
+
+const KB_SECTION = buildKeyboard([
+  [kbBtn("qa_s_view", "📋 查看开关", "查看板块开关", 0), kbBtn("qa_s_g1", "关本群问答", "关闭本群问答", 0), kbBtn("qa_s_g2", "开本群问答", "开启本群问答")],
+  [kbBtn("qa_s_d1", "关延时问答", "关闭本群延迟问答", 0), kbBtn("qa_s_d2", "开延时问答", "开启本群延迟问答")],
+  [kbBtn("qa_s_w1", "关全局问答", "关闭全局问答", 0), kbBtn("qa_s_w2", "开全局问答", "开启全局问答")],
+  [kbBtn("qa_s_p1", "关私聊问答", "关闭私聊问答", 0), kbBtn("qa_s_p2", "开私聊问答", "开启私聊问答")],
+  BACK_ROW
+]);
+
+const KB_ID = buildKeyboard([
+  [kbBtn("qa_i_me", "我的 OpenID", "我的账号", 0), kbBtn("qa_i_his", "他的 OpenID", "他的openid")],
+  BACK_ROW
+]);
+
+const KB_REPEAT = buildKeyboard([
+  [kbBtn("qa_rp_hi", "复读示例", "复读+你好"), kbBtn("qa_rp_at", "复读并艾特", "复读+@")],
+  BACK_ROW
+]);
+
+const KB_HELP = buildKeyboard([
+  [kbBtn("qa_h_qa", "基础问答", "问答系统-本群"), kbBtn("qa_h_delay", "延时问答", "问答系统-延时")],
+  [kbBtn("qa_h_loop", "循环任务", "问答系统-循环"), kbBtn("qa_h_sec", "板块开关", "问答系统-板块")],
   BACK_ROW
 ]);
 
@@ -1215,6 +1249,7 @@ function CeMain(n) {
     if (工具.length) e.push(灰块(["主人工具：", 蓝链(工具)]), "");
   }
   e.push(灰块(["指令前可加 `/`，例如 `/问答系统`、`/添加精准问答#你好#你好呀`。"]));
+  e.push(灰块([蓝链([["问答系统-帮助", "❓ 使用教程 / 全部板块说明"]])]), "");
   e.push(页脚());
   return e.join("\n");
 }
@@ -1510,7 +1545,73 @@ const Te = /^(添加|删除|清空)(?!.*延时毫秒)(?!.*延时)(精准|模糊)
 const Ee2 = /^(添加|删除|清空)延时(精准|模糊)问答(?:#([^\r\n#]+)(?:#([\s\S]*))?)?$/;
 const EeMs = /^(添加|删除|清空)延时毫秒(精准|模糊)问答(?:#([^\r\n#]+)(?:#([\s\S]*))?)?$/;
 
-const CMD_SUB = /^问答系统[-\s_]?(主人|回复|本群|全局|私聊|延时|循环|取ID|取id|复读|板块|清空)(管理)?$/;
+// ============ ❓ 帮助菜单：所有板块使用教程（v1.5.1） ============
+function Ce帮助(n) {
+  return [
+    大标题("问答系统 · 使用教程"),
+    "",
+    分区("① 基础问答（精准 / 模糊）"),
+    灰块([
+      "添加精准问答#问题#答案（完全一致才触发）",
+      "添加模糊问答#关键词#答案（答案含关键词即触发）",
+      "范围前缀：`全局` / `私聊` 放「问答」前，如 `添加全局精准问答#问#答`。",
+    ]),
+    蓝链([["添加精准问答#你好#你好呀", "示例"], ["问答词列表#1", "查看词库"]]),
+    "",
+    分区("② 延时问答（秒 / 毫秒）"),
+    灰块([
+      "添加延时精准问答#问题#答案#首延迟秒#答案间隔秒",
+      "添加延时毫秒精准问答#问题#答案#首延迟毫秒#间隔毫秒",
+      "单答案可省略间隔；多答案 1–5 条，间隔≥1 秒。",
+    ]),
+    蓝链([["问答系统-延时", "进入延时板块"]]),
+    "",
+    分区("③ 循环任务（本群定时）"),
+    灰块([
+      "添加循环任务#间隔秒#内容 → 开启循环任务",
+      "按 ID 顺序发送，跑完一轮等「组间隔」；可设优先用户用被动回复。",
+    ]),
+    蓝链([["问答系统-循环", "进入循环板块"]]),
+    "",
+    分区("④ 板块开关（关闭=不回复）"),
+    灰块([
+      "关闭/开启本群问答、关闭/开启本群延迟问答",
+      "关闭/开启全局问答、关闭/开启私聊问答（这两个仅主人）",
+      "关闭后该板块问答不再回复，管理功能照常可用。",
+    ]),
+    蓝链([["问答系统-板块", "进入板块开关"]]),
+    "",
+    分区("⑤ 取 ID / 复读（仅主人）"),
+    灰块([
+      "发 `他的openid` 并 @ 一人或多人 → 列出他们的 OpenID",
+      "发 `复读+内容` → 机器人只发原文，不加额外文字",
+    ]),
+    蓝链([["问答系统-取ID", "取 ID"], ["问答系统-复读", "复读"]]),
+    "",
+    分区("⑥ 回复模式 / 撤回"),
+    灰块([
+      "切换全局 / 本群 / 私聊回复模式：带艾特 或 纯文本",
+      "设置本群答案撤回时间#秒数（0 为不撤回）",
+    ]),
+    蓝链([["问答系统-回复", "进入回复模式"]]),
+    "",
+    分区("⑦ 主人管理 / 清空 / 更新"),
+    灰块([
+      `加主人+OpenID、删主人+OpenID、查看主人列表（仅主人）`,
+      "清空全部精准问答 / 清空全部模糊问答（不可撤销）",
+      "问答检查更新 / 问答版本 / 问答更新源（含官方签名验证）",
+    ]),
+    蓝链([["问答系统-主人", "主人管理"], ["问答系统-清空", "清空操作"]]),
+    "",
+    分区("⑧ 通用说明"),
+    灰块(["所有指令前可加 `/`，如 `/问答系统`。", "输入「问答系统」打开主菜单，点蓝字进入各板块。"]),
+    蓝链([["问答系统", "返回主菜单"], ["我的账号", "我的 OpenID"]]),
+    "",
+    页脚(),
+  ].join("\n");
+}
+
+const CMD_SUB = /^问答系统[-\s_]?(主人|回复|本群|全局|私聊|延时|循环|取ID|取id|复读|板块|帮助|清空)(管理)?$/;
 const CMD_MAIN = /^问答系统$/;
 
 const CMD_ADD_MASTER = /^加主人[\s+#：:]*(\S+)$/;
@@ -1581,6 +1682,20 @@ function Ne(n) {
   return e;
 }
 
+/**
+ * 列表展示用的答案清洗（v1.5.1）：
+ * 存储 raw = 答案正文 + \u0000首延迟\u0004间隔 + \u0001at=0/1 + \u0002mention=xxx
+ * 之前直接把 raw 塞进 An()，导致「答案92000 0」「mention=BF86...」裸露。
+ * 用 parseStoredEntry 正确剥离，只显示正文；多答案用「 / 」连接。
+ */
+function 列表答案正文(raw) {
+  const p = parseStoredEntry(raw);
+  if (!p) return "";
+  // parseStoredEntry 的 answer 是第一条；多答案需要全部展示
+  const 正文 = Array.isArray(p.answers) && p.answers.length ? p.answers.join(" / ") : p.answer;
+  return String(正文 ?? "");
+}
+
 // 问答列表项：问题用正常黑字，答案与操作放灰色引用块（星甲同款层次）
 async function ze(n, e, t, r) {
   if (!r.length) return "";
@@ -1588,10 +1703,11 @@ async function ze(n, e, t, r) {
   const atPrefix = botId ? `<@!${botId}> ` : "";
   let o = `${大标题(`${e}（${t}）`)}\n`;
   for (const i of r) {
-    const s = await An(n, i.answer, 96);
+    const 纯答案 = 列表答案正文(i.answer);
+    const s = await An(n, 纯答案, 96);
     const testBtn = kn(`${atPrefix}${i.question}`, "测试问答");
     o += `\n${分区(`${i.index}. ${i.question}`)}\n`;
-    o += 灰块([s || Hn(i.answer), `删除：${kn(i.deleteFill, "删除")}　测试：${testBtn}`]) + "\n";
+    o += 灰块([s || Hn(纯答案), `删除：${kn(i.deleteFill, "删除")}　测试：${testBtn}`]) + "\n";
   }
   return o;
 }
@@ -2049,19 +2165,21 @@ async function 处理循环指令(n, e, t, r, rRaw) {
     if (设优) {
       组.优先用户 = R(设优[1]);
       循环写组(n, gid, 组);
-      const 统 = 消息统计(gid);
+      const 统 = 消息统计(gid, 组.优先用户);
       await _(n, t, e, 反馈("已设置循环优先用户", [
         组.优先用户 ? `优先 OpenID：\`${组.优先用户}\`` : "已清除优先用户，恢复随机。",
-        `当前本群可用消息缓存：**${统.可回复}** 条。`,
+        `优先用户在本群可用消息：**${统.可回复}** 条（本群合计 ${统.全群可回复} 条）。`,
         "优先用户无可用消息时会找其他用户，完全没有才回退主动消息。",
       ]));
       return true;
     }
     if (看优) {
-      const 统 = 消息统计(gid);
+      const 统 = 消息统计(gid, 组.优先用户);
       await _(n, t, e, 反馈("循环优先用户", [
         组.优先用户 ? `优先 OpenID：\`${组.优先用户}\`` : "未设置优先用户（当前随机挑选）。",
-        `可用消息缓存：**${统.可回复}** 条。`,
+        组.优先用户
+          ? `优先用户在本群可用消息：**${统.可回复}** 条（本群合计 ${统.全群可回复} 条）。`
+          : `本群可用消息：**${统.全群可回复}** 条。`,
       ]));
       return true;
     }
@@ -2276,26 +2394,31 @@ async function We(n, e, t) {
 
     if (section === "板块") {
       if (!B(n, e)) { await _(n, t, e, 反馈("权限不足", ["只有主人或本群群主/管理员才能打开板块开关。"])); return true; }
-      await _(n, t, e, Ce板块(n, S(e)));
+      await _(n, t, e, Ce板块(n, S(e)), KB_SECTION);
+      return true;
+    }
+
+    if (section === "帮助") {
+      await _(n, t, e, Ce帮助(n), KB_HELP);
       return true;
     }
 
     if (section === "取ID" || section === "取id") {
       if (!isOwner) { await _(n, t, e, 反馈("权限不足", ["取 ID 仅主人可用。"])); return true; }
-      await _(n, t, e, Ce取ID(n));
+      await _(n, t, e, Ce取ID(n), KB_ID);
       return true;
     }
 
     if (section === "复读") {
       if (!isOwner) { await _(n, t, e, 反馈("权限不足", ["复读仅主人可用。"])); return true; }
-      await _(n, t, e, Ce复读(n));
+      await _(n, t, e, Ce复读(n), KB_REPEAT);
       return true;
     }
 
     if (section === "循环") {
       if (t.scope !== "group") { await _(n, t, e, 反馈("范围限制", ["循环任务仅支持在群聊中使用。"])); return true; }
       if (!B(n, e)) { await _(n, t, e, 反馈("权限不足", ["只有主人或本群群主/管理员才能打开循环任务板块。"])); return true; }
-      await _(n, t, e, CeLoop(n, 循环读组(n, S(e))));
+      await _(n, t, e, CeLoop(n, 循环读组(n, S(e))), KB_LOOP);
       return true;
     }
 
