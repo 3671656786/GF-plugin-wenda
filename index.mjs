@@ -37,7 +37,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.5.1";
+  return "1.5.2";
 }
 
 function getConfig(n) {
@@ -535,9 +535,11 @@ function 取被艾特者(n, 答案文本 = '') {
 
   // ① 答案正文里 @ 了谁（最准确：直接对应「设置的答案」）
   收标记(答案文本);
-  // ② 官方 mentions[]（群聊用 member_openid；个别宿主会把机器人也放进来，靠上面的排除集合过滤）
+  // ② 官方 mentions[]（群聊用 member_openid）
+  // v1.5.2：官方字段 bot=是否机器人、is_you=是否@的当前bot。
+  // 只跳过 is_you（当前机器人自己）；其他官方机器人 bot=true 也应识别（用户 @ 别的机器人取 ID）。
   for (const m of (Array.isArray(n?.mentions) ? n.mentions : [])) {
-    if (!m || m.bot === true || m.is_you === true) continue;
+    if (!m || m.is_you === true) continue;
     收(m.member_openid || m.user_openid || m.id || m.union_openid);
   }
   // ③ 兜底：剥掉开头机器人 @ 的正文，只看最后一个 # 之后的答案段
@@ -549,12 +551,13 @@ function 取被艾特者(n, 答案文本 = '') {
   return 结果;
 }
 
-/** 取消息里所有被艾特的用户（官方 event.mentions[]，排除机器人自身），含昵称 */
+/** 取消息里所有被艾特的用户（官方 mentions[]，排除当前机器人自己 is_you，其他机器人保留），含昵称 */
 function 取被艾特详情(n) {
   const 列 = Array.isArray(n?.mentions) ? n.mentions : [];
   const 结果 = [], 见 = new Set();
   for (const m of 列) {
-    if (!m || m.bot === true || m.is_you === true) continue;
+    // 官方文档：bot=是否机器人，is_you=是否@的当前bot。只排除当前 bot，其他机器人正常返回。
+    if (!m || m.is_you === true) continue;
     const id = R(m.member_openid || m.user_openid || m.id || m.union_openid);
     if (!id || 见.has(id)) continue;
     见.add(id);
@@ -1261,7 +1264,7 @@ function CeMaster(n) {
     大标题("主人管理"),
     "",
     分区("当前"),
-    灰块([`固定操作者：\`${Tn(n)}\``, `其他主人：${masters.length} 位`]),
+    灰块([`固定操作者：${蓝链([[Tn(n), Tn(n)]])  }`, `其他主人：${masters.length} 位`]),
     "",
     分区("添加主人"),
     灰块(["格式 `加主人+OpenID`，加号 / 空格 / # 可省略。", 蓝链([["加主人+OpenID", "加主人+OpenID"]])]),
@@ -2238,8 +2241,9 @@ async function We(n, e, t) {
       await _(n, t, e, 反馈("取 ID 失败", ["没有识别到被艾特的用户。", "请发「他的openid」并 @ 一个或多个用户。"]));
       return !0;
     }
-    const 明细 = 人.map((x) => `${x.名 ? `**${x.名}** · ` : ""}\`${x.id}\``);
-    明细.push(`共 **${人.length}** 位。`);
+    // v1.5.2：每个 openid 渲染成动态蓝字按钮，点击自动填入聊天栏（方便复制）
+    const 明细 = 人.map((x) => `${x.名 ? `**${x.名}** · ` : ""}${蓝链([[x.id, x.id]])}`);
+    明细.push("", "提示：点上面的蓝色 OpenID 即可自动填入聊天栏，方便复制。", `共 **${人.length}** 位。`);
     await _(n, t, e, 反馈("被艾特用户的 OpenID", 明细));
     return !0;
   }
@@ -2321,9 +2325,10 @@ async function We(n, e, t) {
   if (CMD_LIST_MASTER.test(r)) {
     if (!isOwnerOnly(n, e)) return true;
     const masters = getMasters(n);
-    if (!masters.length) { await _(n, t, e, 反馈("主人列表", [`固定操作者：\`${Tn(n)}\``, "其他主人：暂无"])); return true; }
-    const list = masters.map((m, i) => `${i + 1}. \`${m}\``).join(`\n`);
-    await _(n, t, e, 反馈("主人列表", [`固定操作者：\`${Tn(n)}\``, `其他主人（${masters.length} 位）：`, ...list.split("\n")]));
+    const 固定 = 蓝链([[Tn(n), Tn(n)]]);
+    if (!masters.length) { await _(n, t, e, 反馈("主人列表", [`固定操作者：${固定}`, "其他主人：暂无"])); return true; }
+    const list = masters.map((m, i) => `${i + 1}. ${蓝链([[m, m]])}`);
+    await _(n, t, e, 反馈("主人列表", [`固定操作者：${固定}`, `其他主人（${masters.length} 位）：`, ...list]));
     return true;
   }
 
@@ -2341,7 +2346,8 @@ async function We(n, e, t) {
   if (r === "我的账号") {
     const openid = j(e);
     if (!openid) { await G(n, t, "无法获取你的 OpenID，请稍后再试。"); return true; }
-    const content = `${ke(e)}\n${反馈("我的 OpenID", [`\`${openid}\``])}${耗时后缀()}`;
+    // v1.5.2：openid 用蓝字按钮，点击自动填入聊天栏
+    const content = `${ke(e)}\n${反馈("我的 OpenID", [`点下面蓝色文字可复制：`, 蓝链([[openid, openid]])])}${耗时后缀()}`;
     await G(n, t, content);
     return true;
   }
