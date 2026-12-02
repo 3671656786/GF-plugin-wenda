@@ -479,7 +479,7 @@ export default function WendaConsole(props) {
               h('td', { 'data-label': '延迟' }, x.delay || '—'),
               h('td', { 'data-label': '艾特' }, x.at === undefined ? '默认' : (x.at ? '艾特' : '纯文本')),
               h('td', { 'data-label': '操作' }, h('div', { className: 'ops' },
-                h('button', { className: 'btn btn-ghost', onClick: () => set编辑({ scope: x._scope, type: x._type, question: x.question, answer: x.answer, delay: x.delay, at: x.at === undefined ? '' : (x.at ? '1' : '0'), mention: x.mention, _old: x.question, _oldScope: x._scope, _oldType: x._type }) }, '编辑'),
+                h('button', { className: 'btn btn-ghost', onClick: () => set编辑({ scope: x._scope, type: x._type, question: x.question, answer: x.answer, delay: x.delay, at: x.at === undefined ? '' : (x.at ? '1' : '0'), mention: x.mention, raw: x.raw, 多答案: x.多答案, _old: x.question, _oldScope: x._scope, _oldType: x._type }) }, '编辑'),
                 h('button', { className: 'btn btn-move', onClick: () => 打开移动(x) }, '移动'),
                 h('button', { className: 'btn btn-danger', onClick: () => 删除问答(x) }, '删除')
               ))

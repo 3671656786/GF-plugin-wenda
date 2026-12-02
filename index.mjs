@@ -37,7 +37,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.4.9";
+  return "1.5.0";
 }
 
 function getConfig(n) {
@@ -147,6 +147,14 @@ function Un(n) {
   return !t || !r ? "" : I.get(t)?.get(r) || "";
 }
 
+/** v1.5.0：从用户 openid 反查其最近所在的群（群身份缓存 I: 群→用户→角色） */
+function 查用户所在群(n, openid) {
+  const r = R(openid);
+  if (!r) return "";
+  for (const [群, 成员表] of I) if (成员表?.get(r)) return 群;
+  return "";
+}
+
 function isOwnerOnly(n, e) {
   const t = Tn(n), r = j(e);
   return !!t && !!r && t === r;
@@ -178,7 +186,14 @@ function Q(n) {
   return t ? d.join(t, "data") : d.resolve("data");
 }
 
-function mn(n) { return String(n ?? "").trim().replace(/[\\/:*?"<>|]/g, "_").slice(0, 120) || "unknown"; }
+function mn(n) {
+  // v1.5.0：禁止 "." / ".." 作为目录名，防止网页 API 传 scope=".." 跳出问答系统目录
+  return String(n ?? "").trim()
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/\.\./g, "_")       // 连续点号 → 下划线，阻断路径穿越
+    .replace(/^\.+|\.+$/g, "")   // 首尾点号去掉
+    .slice(0, 120) || "unknown";
+}
 
 function k(n, e, t) { return d.join(Q(n), J, mn(e), `${t}.json`); }
 
@@ -241,22 +256,31 @@ function Bn(n, e, t, r) {
 }
 
 /**
- * 全局查重（v1.4.2）：扫描所有范围 / 所有问答类型，找出完全相同的问题。
- * 返回 { 范围, 类型, 答案 } 或 null。用于阻止重复问题导致命中错乱。
+ * 查重（v1.5.0 修正）：只检查「会与当前问题同时生效」的范围——全局 + 当前范围。
+ * 每个群是独立作用域：A 群设了「1」不应阻止 B 群也设「1」（v1.4.2 扫全部范围导致误报）。
+ * 命中匹配顺序见 Ee()：先「全局」再当前范围，所以这两处重复才会造成命中错乱。
+ * 返回 { 范围, 类型, 答案 } 或 null。
  */
 function 查重问题(n, 问题, 当前范围, 当前类型) {
   const 词 = String(问题 ?? '');
   if (!词.trim()) return null;
   const 类型表 = ["精准", "模糊", "延时精准", "延时模糊", "延时毫秒精准", "延时毫秒模糊"];
-  const 根目录 = d.join(Q(n), J);
-  const 范围表 = ["全局", "私聊"];
-  try {
-    if (w.existsSync(根目录)) for (const f of w.readdirSync(根目录, { withFileTypes: true })) {
-      if (f.isDirectory() && f.name !== "图片数据") 范围表.push(f.name);
-    }
-  } catch { /* 读不到目录就只查内置范围 */ }
-  const 去重 = [...new Set(范围表)];
-  for (const 范 of 去重) for (const 类 of 类型表) {
+  const 当前 = String(当前范围 ?? '').trim();
+  let 范围表;
+  if (当前 === "全局") {
+    // 全局问答对所有范围生效，会遮蔽任何群的同名问答 → 必须查全部范围（含所有群）
+    范围表 = ["全局", "私聊"];
+    const 根目录 = d.join(Q(n), J);
+    try {
+      if (w.existsSync(根目录)) for (const f of w.readdirSync(根目录, { withFileTypes: true })) {
+        if (f.isDirectory() && !["图片数据", "延时队列", "循环任务", "板块开关"].includes(f.name)) 范围表.push(f.name);
+      }
+    } catch { /* 读不到目录就只查内置范围 */ }
+  } else {
+    // 本群 / 私聊问答：只查会同时生效的「全局 + 当前范围」，其他群彼此隔离
+    范围表 = ["全局", 当前].filter(Boolean);
+  }
+  for (const 范 of [...new Set(范围表)]) for (const 类 of 类型表) {
     const o = A(k(n, 范, 类));
     if (Object.prototype.hasOwnProperty.call(o, 词)) return { 范围: 范, 类型: 类, 答案: o[词] };
   }
@@ -285,8 +309,10 @@ function zn(n, e) {
   let r = 0;
   try {
     if (!w.existsSync(t)) return 0;
+    // v1.5.0：排除插件自用子目录，避免被误当作群目录写入空问答文件
+    const 非群目录 = ["全局", "私聊", "图片数据", "延时队列", "循环任务", "板块开关"];
     for (const o of w.readdirSync(t, { withFileTypes: !0 }))
-      o.isDirectory() && (o.name === "全局" || o.name === "私聊" || o.name === "图片数据" || (N(n, o.name, e), r += 1));
+      o.isDirectory() && !非群目录.includes(o.name) && (N(n, o.name, e), r += 1);
   } catch (o) { n.logger?.warn?.("[GF_qa] 清空全部扫描失败", o?.message || o); }
   return r;
 }
@@ -2005,6 +2031,11 @@ async function 处理循环指令(n, e, t, r, rRaw) {
       return true;
     }
     const id = 改隔 ? 改隔[1] : 改文[1];
+    // v1.5.0：设置间隔也走统一校验（3–9999 秒），与添加时一致，避免绕过频控下限
+    if (改隔) {
+      const 校 = 循环校验间隔(改隔[2]);
+      if (!校.ok) { await _(n, t, e, 反馈("设置失败", [校.reason])); return true; }
+    }
     if (!循环设任务(组, id, 改隔 ? "间隔" : "内容", 改隔 ? Number(改隔[2]) : String(改文[2]))) {
       await _(n, t, e, 反馈("设置失败", [`没有 ID ${id} 的任务。`])); return true;
     }
@@ -2416,8 +2447,13 @@ async function Ye(n, e, t) {
     if (i.scope === "全局") 板 = "全局问答";
     else if (i.scope === "私聊") 板 = "私聊问答";
     else 板 = 是延迟 ? "本群延迟问答" : "本群问答";
-    const 本群 = t.scope === "group" ? S(e) || "unknown" : "私聊";
-    if (!板块是否开(n, 本群, 板)) return !1; // 静默不回复
+    // v1.5.0：开关指令只在群里操作、按当前群落盘；私聊触发时也读同一个群键。
+    // 私聊事件无 group_openid，需从作者 openid 反查其所在群（若拿不到则跳过检查，避免误关）。
+    let 开关群 = t.scope === "group" ? (S(e) || "") : "";
+    if (!开关群 && t.scope !== "group") {
+      try { 开关群 = 查用户所在群(n, j(e)) || ""; } catch { /* 查不到就跳过 */ }
+    }
+    if (开关群 && !板块是否开(n, 开关群, 板)) return !1; // 静默不回复
   }
   // 回复模式（截图里的「纯文本 / 带艾特」）：单条答案后缀 > 范围模式 > 全局模式
   const atReply = i.at !== undefined ? i.at : getAtReplySetting(n, t);
