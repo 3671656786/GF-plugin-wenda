@@ -37,7 +37,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.5.5";
+  return "1.5.6";
 }
 
 function getConfig(n) {
