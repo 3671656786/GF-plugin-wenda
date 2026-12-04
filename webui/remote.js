@@ -24,7 +24,7 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 .qa-admin .nav-item{display:flex;align-items:center;gap:8px;width:100%;padding:10px 12px;border-radius:12px;border:1px solid transparent;background:transparent;color:#334155d1;font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer;transition:.2s}
 .qa-admin .nav-item:hover{background:#ffffff73;color:var(--heading)}
 .qa-admin .nav-item.active{background:#14b8a633;border-color:rgba(45,212,191,.4);color:#0f766e;box-shadow:0 4px 14px #14b8a61f}
-.qa-admin .main{flex:1;min-width:0;overflow:auto;padding:20px 22px 28px}
+.qa-admin .main{flex:1 1 auto;min-width:0;min-height:0;overflow:auto;padding:20px 22px 28px}
 .qa-admin .page-title{margin:0 0 4px;font-weight:800;font-size:1.45rem;color:var(--heading)}
 .qa-admin .page-sub{margin:0 0 16px;font-size:12px;color:var(--muted)}
 .qa-admin .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px;padding:12px;border-radius:12px;background:#fff3;border:1px solid rgba(255,255,255,.4);backdrop-filter:blur(8px);box-shadow:0 6px 18px #94a3b81f}
@@ -97,9 +97,12 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 @media(max-width:1280px){.qa-admin .stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:1080px){.qa-admin .split{grid-template-columns:minmax(0,1fr)}.qa-admin .main{padding:16px 16px 24px}}
 @media(max-width:820px){
-  .qa-admin{flex-direction:column;height:auto;min-height:100vh;max-height:none;overflow:visible}
+  /* v1.5.8：宿主 PluginHostPage 容器 h-full+overflow:hidden 自己不滚，
+     插件必须内部滚动——root 锁 100%+overflow:hidden，main 自己 overflow-y:auto。
+     旧写法 height:auto+overflow:visible 依赖宿主滚动 → 手机端滚不动。 */
+  .qa-admin{flex-direction:column;width:100%;max-width:100%;height:100%;min-height:0;max-height:none;overflow:hidden}
   .qa-admin .sidebar{display:none}
-  .qa-admin .main{overflow:visible;padding:14px 12px calc(var(--mobile-nav-h) + var(--safe-bottom) + 1.75rem)}
+  .qa-admin .main{flex:1 1 auto;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:14px 12px calc(var(--mobile-nav-h) + var(--safe-bottom) + 1.75rem)}
   .qa-admin .page-title{font-size:1.2rem}
   .qa-admin .mobile-tabbar{position:fixed;left:1rem;right:1rem;bottom:calc(.75rem + var(--safe-bottom));z-index:40;display:flex;border-radius:1.25rem;padding:.45rem;gap:.25rem;justify-content:space-around;background:#ffffff47;backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.42);box-shadow:0 16px 40px #0f172a29}
   .qa-admin .mobile-tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:1px solid transparent;background:transparent;border-radius:.9rem;padding:.6rem .25rem;min-height:44px;font:inherit;font-size:10px;font-weight:600;color:#64748b;cursor:pointer}

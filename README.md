@@ -1,14 +1,18 @@
 # 问答系统 · 使用说明（QQ 官方机器人）
 
-![版本](https://img.shields.io/badge/version-1.5.7-blue)
+![版本](https://img.shields.io/badge/version-1.5.8-blue)
 
-> 版本：**1.5.7**  
+> 版本：**1.5.8**  
 > 插件目录：`GF-plugin-wenda`  
 > 显示名：问答系统  
 > 原作者：三个句号，二改作者：天道化逍遥  
 > 本插件走 **kakake GF 官方车道**，对接 QQ 开放平台机器人，**不是** OneBot / NapCat 野生协议。
 
 ---
+
+## 📢 v1.5.8 更新日志
+
+- ✅ 修复手机端界面无法滑动：插件页宿主容器不滚动，改为控制台内部滚动（root height:100%+overflow:hidden、main min-height:0+overflow-y:auto）。
 
 ## 📢 v1.5.7 更新日志
 

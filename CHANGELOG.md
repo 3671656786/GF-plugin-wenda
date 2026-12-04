@@ -1,5 +1,13 @@
 # 更新日志
 
+## v1.5.8
+
+- **修复「手机端界面无法滑动」**：问答控制台是通过 `router.page()` 注册的**插件页**——宿主 `PluginHostPage.tsx` 用 `h-full + min-h-0 + overflow:hidden` 包插件页，**该容器自己不滚动**。此前手机端 CSS 用 `height:auto + overflow:visible` 依赖宿主滚动，在插件页里完全失效，内容撑开后无法滑动。
+  - 手机端改为**插件内部滚动**：root 锁 `height:100% + min-height:0 + overflow:hidden`，main 用 `flex:1 1 auto + min-height:0 + overflow-y:auto + -webkit-overflow-scrolling:touch`。
+  - 桌面端 main 补 `min-height:0`，修复 flex 子项默认 `min-height:auto` 撑开导致不滚的问题。
+  - **实测对比**（严格模拟宿主容器结构）：修复前 `main.scrollTop` 设 300 后仍为 0（滚不动）；修复后成功变为 300（可滚）。
+  - 冒烟测试新增 4 条滚动结构守卫断言（手机 root/main 滚动属性 + 桌面 min-height:0 + 不再依赖宿主滚动），共 247 项全过。
+
 ## v1.5.7
 
 - **新增「群使用开关」（仅主人，仅作用于当前群）**：主人发「关闭本群使用」后，本群**不输出任何消息，连菜单都没有**（问答、主菜单、各板块菜单、管理指令、权限提示全部静默）。
