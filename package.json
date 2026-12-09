@@ -1,7 +1,7 @@
 {
   "name": "GF-plugin-wenda",
   "plugin": "问答系统",
-  "version": "1.5.8",
+  "version": "1.5.9",
   "type": "module",
   "main": "index.mjs",
   "webuiModule": "webui/remote.js",

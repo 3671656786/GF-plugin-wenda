@@ -40,7 +40,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.5.8";
+  return "1.5.9";
 }
 
 function getConfig(n) {
@@ -582,6 +582,15 @@ function 剥艾特标记(文) {
     .replace(/<@!?[A-Za-z0-9_-]+>/g, "");
 }
 
+/**
+ * v1.5.9：把正文里残留的旧语法 <@openid> 升级为官方新语法 <qqbot-at-user id=""/>。
+ * 官方文档（text-chain.html）：旧 <@userid> 即将弃用，群聊 @用户仅 markdown 生效。
+ * 历史任务内容（尤其「设置循环内容」写入的旧标记）在发送前统一转换，避免原样显示成文本。
+ */
+function 升级艾特标记(文) {
+  return String(文 ?? "").replace(/<@!?([A-Za-z0-9_-]+)>/g, (_, id) => 艾特标签(id));
+}
+
 function vn(n) { return xn(String(n.content ?? "")); }
 
 // 指令前缀兼容：允许用 / 或 ／ 开头，例如 /问答系统、/添加精准问答#你好#你好呀
@@ -795,24 +804,31 @@ async function G主动纯文本(n, e, t) {
  * 循环任务发送：优先用缓存的 msg_id 被动回复（随机 / 优先用户），不可用则回退主动。
  * 被动回复 60 分钟内、每条最多 5 次（管理员 50），官方全量模式事件 id 可用于被动回复。
  */
+// v1.5.9：判断是否有艾特标签——必须用 \b 而非 "<qqbot-at-user "（后者漏判）；
+// 两种语法都认，命中即走 Markdown（官方：群聊 @用户仅 markdown 生效）。
+const 有艾特标签 = (文) => /<qqbot-at-user\b|<@!?[A-Za-z0-9_-]+>/.test(String(文 || ""));
+
 async function G循环(n, gid, 文本, 优先用户 = '') {
   const 目标 = { scope: "group", group_openid: gid };
+  // 兜底：外部传入的文本若仍含旧语法，统一升级，确保走 Markdown 且 @ 生效
+  const 正文 = 升级艾特标记(文本);
+  const 带艾特 = 有艾特标签(正文);
   const 命中 = 消息选取(gid, 优先用户);
   if (命中) {
     try {
       // 把 msg_id 放到目标上，cn() 才会写进请求体；msg_seq 用选取时占用的序号
       const 被动目标 = { ...目标, msg_id: 命中.id };
       // 无艾特用纯文本（msg_type=0），有艾特才用 Markdown（官方 text-chain）
-      const 体 = /<qqbot-at-user /.test(文本)
-        ? { content: "1", msg_type: 2, markdown: { content: 文本 } }
-        : { content: 文本, msg_type: 0 };
+      const 体 = 带艾特
+        ? { content: "1", msg_type: 2, markdown: { content: 正文 } }
+        : { content: 正文, msg_type: 0 };
       return await Mn(await E(n, oe(被动目标), cn(被动目标, 体, 命中.seq)));
     } catch (e) {
       n.logger?.warn?.("[GF_qa] 循环任务被动回复失败，回退主动:", e?.message || e);
     }
   }
   // 回退主动：纯文本优先（无艾特），有艾特标签则 Markdown
-  return /<qqbot-at-user /.test(文本) ? G主动MD(n, 目标, 文本) : G主动纯文本(n, 目标, 文本);
+  return 带艾特 ? G主动MD(n, 目标, 正文) : G主动纯文本(n, 目标, 正文);
 }
 
 /** Markdown 主动消息（<qqbot-at-user> 艾特只在 Markdown 中生效，官方 text-chain 文档） */
@@ -2244,11 +2260,27 @@ async function 处理循环指令(n, e, t, r, rRaw) {
       const 校 = 循环校验间隔(改隔[2]);
       if (!校.ok) { await _(n, t, e, 反馈("设置失败", [校.reason])); return true; }
     }
-    if (!循环设任务(组, id, 改隔 ? "间隔" : "内容", 改隔 ? Number(改隔[2]) : String(改文[2]))) {
+    // v1.5.9：设置内容必须与「添加循环任务」走同样的艾特处理——
+    // 识别正文里的 @ → 存进 mention 字段 → 从正文剥掉标记。
+    // 否则旧语法 <@id> 残留在正文，发送时 G循环 检测不到新语法 → 走纯文本 → @ 显示成文本失效。
+    if (改文) {
+      const 内容原 = String(改文[2] || "");
+      const 被艾特 = 取被艾特者(e, 内容原).join(",");
+      const 内容 = 剥艾特标记(内容原);
+      if (!内容.trim() && !被艾特) { await _(n, t, e, 反馈("设置失败", ["任务内容不能为空。"])); return true; }
+      const 任务 = 组.任务[Number(id) - 1];
+      if (!任务) { await _(n, t, e, 反馈("设置失败", [`没有 ID ${id} 的任务。`])); return true; }
+      任务.内容 = 内容;
+      任务.mention = 被艾特;
+      循环写组(n, gid, 组);
+      await _(n, t, e, 反馈("已设置任务内容", [`ID **${id}** 已更新。`, 被艾特 ? "艾特：已识别" : ""]));
+      return true;
+    }
+    if (!循环设任务(组, id, "间隔", Number(改隔[2]))) {
       await _(n, t, e, 反馈("设置失败", [`没有 ID ${id} 的任务。`])); return true;
     }
     循环写组(n, gid, 组);
-    await _(n, t, e, 反馈(改隔 ? "已设置任务间隔" : "已设置任务内容", [`ID **${id}** 已更新。`]));
+    await _(n, t, e, 反馈("已设置任务间隔", [`ID **${id}** 已更新。`]));
     return true;
   }
 
@@ -2763,7 +2795,10 @@ async function 发循环消息(n, gid, 任, 组) {
   const 创建者 = atReply ? R(组.创建者) : '';
   const 标签组 = [创建者, ...被艾特].filter(Boolean);
   const 标签 = [...new Set(标签组)].map(艾特标签).filter(Boolean).join(' ');
-  const 正文 = 标签 ? `${标签}\n${任.内容}` : 任.内容;
+  // v1.5.9：历史任务内容里可能残留旧语法 <@id>（如旧版「设置循环内容」写入的），
+  // 发送前统一升级为新语法，确保 G循环 走 Markdown、@ 生效。
+  const 内容 = 升级艾特标记(任.内容);
+  const 正文 = 标签 ? `${标签}\n${内容}` : 内容;
   // 优先用户：设置后只用该用户最新消息做被动回复；未设置则随机挑缓存消息
   await G循环(n, gid, 正文, R(组.优先用户 || ''));
 }
