@@ -40,7 +40,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.6.5";
+  return "1.6.6";
 }
 
 function getConfig(n) {
@@ -646,7 +646,12 @@ function 该我处理(n, e, t) {
 function 剥艾特标记(文) {
   return String(文 ?? "")
     .replace(/<qqbot-at-user[^>]*>/gi, "")
-    .replace(/<@!?[A-Za-z0-9_-]+>/g, "");
+    .replace(/<@!?[A-Za-z0-9_-]+>/g, "")
+    // v1.6.6：答案里「#@openid」这种裸@（@标记前带#时客户端会渲染成裸@）剥不掉，
+    // 导致「测试#@FBFFE…」原样显示成裸ID（用户截图「艾特不显示」）。连 # 一起剥，避免残留孤立的 #。
+    .replace(/#@[A-Za-z0-9_-]{16,}/g, "")
+    // 独立的裸 @openid（QQ openid 为 32 位十六进制）也剥掉，避免误伤 @普通用户名
+    .replace(/@[A-Fa-f0-9]{32}\b/g, "");
 }
 
 /**
@@ -957,7 +962,9 @@ async function we(n, e, t, r) {
     const u = await En(n, a.file);
     u ? o += `\n${$n(u, 240)}\n` : i.push(a.file);
   }
-  const s = [String(r || "").trim(), o.trim()].filter(Boolean).join(`\n\n`), c = [];
+  // v1.6.6：艾特标签与答案正文放同一行（空格相接），仿照循环任务——此前用 \n\n 导致
+  // @ 单独一行、文字另起一行（用户截图现象）。耗时后缀自带 \n\n，仍是独立灰块，不受影响。
+  const s = [String(r || "").trim(), o.trim()].filter(Boolean).join(" "), c = [];
   s && c.push(...await G(n, e, s));
   for (const a of i) c.push(...await de(n, e, Sn(n, a)));
   return c;
