@@ -40,7 +40,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.6.0";
+  return "1.6.1";
 }
 
 function getConfig(n) {
@@ -187,6 +187,8 @@ const CMD_开本群 = /^开启本群使用$/;
 const CMD_查群开关 = /^查看群开关$/;
 // v1.6.0：取机器人自身 OpenID（主人可用），@机器人发这条即可拿到并填入配置
 const CMD_机器人ID = /^(我的机器人ID|机器人openid|机器人ID|取机器人ID)$/i;
+// v1.6.1：设置自身机器人 OpenID（仅主人），写入 config.botOpenId
+const CMD_设置机器人ID = /^设置机器人ID[#\s]+(\S+)$/i;
 // v1.6.0：模糊问答「是否处理有艾特的消息」开关（群级、默认开、群主/管理员可控）
 const 键_模糊处理艾特 = "模糊问答处理艾特";
 const CMD_关模糊艾特 = /^关闭模糊问答艾特$/;
@@ -1176,7 +1178,7 @@ const KB群开关 = buildKeyboard([
 
 const KB_ID = buildKeyboard([
   [kbBtn("qa_i_me", "我的 OpenID", "我的账号", 0), kbBtn("qa_i_his", "他的 OpenID", "他的openid")],
-  [kbBtn("qa_i_bot", "🤖 机器人ID", "机器人ID", 0)],
+  [kbBtn("qa_i_bot", "🤖 机器人ID", "机器人ID", 0), kbBtn("qa_i_botset", "设置机器人ID", "设置机器人ID#OPENID", 0)],
   BACK_ROW
 ]);
 
@@ -1628,9 +1630,9 @@ function Ce取ID(n) {
     "",
     分区("机器人 OpenID（v1.6.0）"),
     灰块([
-      "发 `机器人ID` 并 @ 一个机器人，即可拿到它的 OpenID（多机器人同群时用来识别 @自己）。",
-      "拿到后填入网页控制台「机器人 OpenID」配置项。",
-      蓝链([["机器人ID", "取机器人ID（再 @ 机器人）"]]),
+      "**要填的是你自己这个机器人的 OpenID**（不是其他机器人）。官方 @事件不会在 mentions 里返回被@的机器人自身，所以无法靠 @ 拿到自己的 ID。",
+      "正确做法：从网页控制台或宿主处取得自己机器人的 OpenID，发 `设置机器人ID#OpenID` 写入（仅主人）。",
+      蓝链([["设置机器人ID#OPENID", "设置机器人ID"], ["机器人ID", "查当前/已识别ID"]]),
     ]),
     "",
     页脚(),
@@ -1715,7 +1717,8 @@ function Ce帮助(n) {
     分区("⑤ 取 ID / 复读（仅主人）"),
     灰块([
       "发 `他的openid` 并 @ 一人或多人 → 列出他们的 OpenID",
-      "发 `机器人ID` 并 @ 机器人 → 取机器人自身 OpenID（多机器人同群时填入控制台识别 @自己）",
+      "发 `设置机器人ID#OpenID` → 写入你自己这个机器人的 ID（仅主人，多机器人同群用来识别 @自己；ID 从网页控制台或宿主处获取）",
+      "发 `机器人ID` → 查当前配置的 ID（官方不在 mentions 返回机器人自身，无法靠 @ 取自己的 ID）",
       "发 `复读+内容` → 机器人只发原文，不加额外文字",
     ]),
     蓝链([["问答系统-取ID", "取 ID"], ["问答系统-复读", "复读"]]),
@@ -2486,6 +2489,26 @@ async function We(n, e, t) {
     return !0;
   }
 
+  // ============ 设置自身机器人 OpenID（仅主人，v1.6.1） ============
+  // 官方@事件不返回机器人自身，无法靠@取自己的ID，故提供指令直接写入。
+  const 设机器ID = CMD_设置机器人ID.exec(r);
+  if (设机器ID) {
+    if (!P(n, e)) { await _(n, t, e, 反馈("权限不足", ["设置机器人 ID 仅主人可用。"])); return !0; }
+    const id = R(设机器ID[1]);
+    if (!id || !/^[A-Za-z0-9_-]{4,128}$/.test(id)) {
+      await _(n, t, e, 反馈("设置失败", ["OpenID 格式不合法（4–128 位字母、数字、下划线或连字符）。", "格式：`设置机器人ID#OpenID`。"]));
+      return !0;
+    }
+    const ok写 = saveConfig(n, (cfg) => { cfg.botOpenId = id; });
+    if (!ok写) { await _(n, t, e, 反馈("设置失败", ["配置写入失败，请检查宿主配置是否可写，或改用网页控制台。"])); return !0; }
+    await _(n, t, e, 反馈("机器人 ID 已设置", [
+      `已写入 \`${id}\`。`,
+      "此后全量消息里 @别的机器人会自动静默；@自己照常回复。",
+      蓝链([["机器人ID", "查看当前 ID"]]),
+    ]));
+    return !0;
+  }
+
   // ============ 取机器人自身 OpenID（仅主人，v1.6.0） ============
   // 用途：多机器人同群时，填入 botOpenId 配置以识别「@的是不是我」。
   if (CMD_机器人ID.test(r)) {
@@ -2504,13 +2527,14 @@ async function We(n, e, t) {
     if (自身 && !见.has(自身)) 机器人.push({ id: 自身, 名: "宿主提供的机器人 ID" });
     if (!机器人.length) {
       await _(n, t, e, 反馈("取机器人 ID 失败", [
-        "没有识别到机器人。",
-        "请发「机器人ID」并 @ 一个机器人；或到网页控制台「机器人 OpenID」处查看宿主是否已提供。",
+        "没有识别到可用的机器人 ID。",
+        "官方 @事件不会在 mentions 里返回机器人自身，因此无法靠 @ 拿到自己的 ID。",
+        "请用 `设置机器人ID#OpenID` 直接写入你自己这个机器人的 ID（从网页控制台或宿主处获取）。",
       ]));
       return !0;
     }
     const 明细 = 机器人.map((x) => `${x.名 ? `**${x.名}** · ` : ""}${蓝链([[x.id, x.id]])}`);
-    明细.push("", "点蓝色 ID 可自动填入聊天栏；把它填进网页控制台「机器人 OpenID」即可让机器人识别 @自己。", `共 **${机器人.length}** 个。`);
+    明细.push("", "注意：官方 @事件不会返回被@机器人自身，上面若是通过 @其它机器人取到的 ID 请**不要**填进配置——要填的是你自己这个机器人的 ID，用 `设置机器人ID#OpenID` 写入。", `共 **${机器人.length}** 个。`);
     await _(n, t, e, 反馈("机器人 OpenID", 明细));
     return !0;
   }
@@ -2919,7 +2943,7 @@ async function Ye(n, e, t) {
 
 const Ke = [
   { key: "ownerOpenId", type: "string", label: "固定操作者 OpenID", description: "唯一固定操作者，可以添加/删除其他主人；全局 / 私聊问答仅此 openid 或主人列表成员可改", default: "6E0B188704AC0611617425B687DB9034", placeholder: "6A511E72CB258111C323EBD3EE3A081B" },
-  { key: "botOpenId", type: "string", label: "机器人 OpenID（可选）", description: "多机器人同群时必填：用于识别「@的是不是我」——填自己机器人的 OpenID 后，全量消息里 @别的机器人会自动静默不抢答。可用聊天指令「机器人ID」并@机器人获取。另：问答列表「测试问答」按钮也会填入@格式。", default: "", placeholder: "例如：A1B2C3D4E5F6..." },
+  { key: "botOpenId", type: "string", label: "机器人 OpenID（可选）", description: "多机器人同群时必填：填你自己这个机器人的 OpenID（不是其他机器人的），用于识别「@的是不是我」——全量消息里 @别的机器人会自动静默不抢答。可用聊天指令「设置机器人ID#OpenID」写入（仅主人）；官方@事件不返回机器人自身，无法靠@取得自己的ID。另：问答列表「测试问答」按钮也会填入@格式。", default: "", placeholder: "例如：A1B2C3D4E5F6..." },
   { key: "replyAtGlobal", type: "boolean", label: "全局回复带艾特", description: "全局默认是否带艾特，默认开启", default: true },
   { key: "replyAtPrivate", type: "boolean", label: "私聊回复带艾特", description: "私聊环境是否带艾特，默认开启", default: true }
 ], xe = Ke;
