@@ -40,7 +40,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.6.3";
+  return "1.6.4";
 }
 
 function getConfig(n) {
@@ -2972,12 +2972,11 @@ async function 发循环消息(n, gid, 任, 组) {
   const 目标 = { scope: "group", group_openid: gid };
   // 轮前通知：每轮开始前一次，先于第一条任务
   if (组.游标 === 0 && 组.通知) await G主动纯文本(n, 目标, `⏰ 本轮循环任务即将开始（共 ${组.任务.length} 条）`);
+  // v1.6.4：循环任务的艾特与「回复模式」彻底解耦——用户明确要求过，之前被 reintroduce。
+  // 循环任务该@谁，只由任务本身决定：添加/设置任务时识别进 mention 的人 + 内容里的 @标记。
+  // 不再读 getAtReplySetting，也不再无条件@创建者：纯文本任务就该纯文本发出。
   const 被艾特 = String(任.mention || '').split(',').map((x) => R(x)).filter(Boolean);
-  const atReply = getAtReplySetting(n, 目标);
-  // 带艾特模式：创建者 + 内容里被 @ 的人；纯文本模式：只 @ 内容里的人
-  const 创建者 = atReply ? R(组.创建者) : '';
-  const 标签组 = [创建者, ...被艾特].filter(Boolean);
-  const 标签 = [...new Set(标签组)].map(艾特标签).filter(Boolean).join(' ');
+  const 标签 = [...new Set(被艾特)].map(艾特标签).filter(Boolean).join(' ');
   // v1.5.9：历史任务内容里可能残留旧语法 <@id>（如旧版「设置循环内容」写入的），
   // 发送前统一升级为新语法，确保 G循环 走 Markdown、@ 生效。
   const 内容 = 升级艾特标记(任.内容);
