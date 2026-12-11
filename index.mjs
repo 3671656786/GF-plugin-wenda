@@ -40,7 +40,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.5.9";
+  return "1.6.0";
 }
 
 function getConfig(n) {
@@ -185,6 +185,13 @@ const J = "问答系统";
 const CMD_关本群 = /^关闭本群使用$/;
 const CMD_开本群 = /^开启本群使用$/;
 const CMD_查群开关 = /^查看群开关$/;
+// v1.6.0：取机器人自身 OpenID（主人可用），@机器人发这条即可拿到并填入配置
+const CMD_机器人ID = /^(我的机器人ID|机器人openid|机器人ID|取机器人ID)$/i;
+// v1.6.0：模糊问答「是否处理有艾特的消息」开关（群级、默认开、群主/管理员可控）
+const 键_模糊处理艾特 = "模糊问答处理艾特";
+const CMD_关模糊艾特 = /^关闭模糊问答艾特$/;
+const CMD_开模糊艾特 = /^开启模糊问答艾特$/;
+const CMD_查模糊艾特 = /^查看模糊问答艾特$/;
 
 function Ln(n) { w.mkdirSync(d.dirname(n), { recursive: !0 }); }
 
@@ -573,6 +580,42 @@ function 取被艾特详情(n) {
     结果.push({ id, 名: R(m.username || m.member_nickname || '') });
   }
   return 结果;
+}
+
+/**
+ * v1.6.0：全量消息里判断「这条 @ 是不是发给本机器人的」。
+ * 官方（group_at_message_create）：群@事件只推给被@的机器人；全量 GROUP_MESSAGE_CREATE
+ * 则群里每个机器都会收到，mentions[] 里 bot=true 的条目即被@的机器人，is_you 表示是否当前 bot。
+ * 规则（用户确认）：
+ *   · @事件 GROUP_AT_MESSAGE_CREATE → 只推给被@者，一律处理。
+ *   · 全量事件 mentions 里没有机器人 → 普通聊天/只@人，照常处理（多机器都回）。
+ *   · 全量事件 @的就是我（is_you 或匹配已配置 botOpenId）→ 处理。
+ *   · 全量事件 @的是别的机器人 → 完全静默（含菜单），避免抢答。
+ *   · 未配置 botOpenId 且 is_you 缺失 → 无法判断，照常处理（维持现状，安全兜底）。
+ * 返回 true=应处理，false=静默。
+ */
+/**
+ * v1.6.0：判断消息是否带 @（官方 mentions[] 或正文里的 @标记）。
+ * 用于「模糊问答是否处理有艾特的消息」开关；正文标记兜底兼容个别宿主未填 mentions。
+ */
+function 消息有艾特(e) {
+  if (Array.isArray(e?.mentions) && e.mentions.length) return true;
+  return /<qqbot-at-user\b|<@!?[A-Za-z0-9_-]+>/.test(String(e?.content ?? ""));
+}
+
+function 该我处理(n, e, t) {
+  if (t.scope !== "group") return true;
+  const 事件 = String(e?.t ?? "").toUpperCase();
+  if (事件 === "GROUP_AT_MESSAGE_CREATE") return true; // @事件只推给被@机器人
+  if (事件 !== "GROUP_MESSAGE_CREATE") return true;
+  const 列 = Array.isArray(e?.mentions) ? e.mentions : [];
+  const 机器人 = 列.filter((m) => m && m.bot === true);
+  if (!机器人.length) return true; // 没@任何机器人 → 普通消息，照常处理
+  if (机器人.some((m) => m.is_you === true)) return true; // 官方明确@的是当前bot
+  const 我 = R(getBotOpenId(n));
+  if (!我) return true; // 未配置自身ID → 无法判断，维持现状照常处理
+  if (机器人.some((m) => R(m.member_openid || m.id || m.user_openid) === 我)) return true; // @的是我
+  return false; // @的是别的机器人 → 静默
 }
 
 /** 剥掉答案正文里的官方艾特标记，其余字符（含内部空格）原样保留 */
@@ -1121,6 +1164,7 @@ const KB_SECTION = buildKeyboard([
   [kbBtn("qa_s_d1", "关延时问答", "关闭本群延迟问答", 0), kbBtn("qa_s_d2", "开延时问答", "开启本群延迟问答")],
   [kbBtn("qa_s_w1", "关全局问答", "关闭全局问答", 0), kbBtn("qa_s_w2", "开全局问答", "开启全局问答")],
   [kbBtn("qa_s_p1", "关私聊问答", "关闭私聊问答", 0), kbBtn("qa_s_p2", "开私聊问答", "开启私聊问答")],
+  [kbBtn("qa_s_fa1", "关模糊艾特", "关闭模糊问答艾特", 0), kbBtn("qa_s_fa2", "开模糊艾特", "开启模糊问答艾特")],
   BACK_ROW
 ]);
 
@@ -1132,6 +1176,7 @@ const KB群开关 = buildKeyboard([
 
 const KB_ID = buildKeyboard([
   [kbBtn("qa_i_me", "我的 OpenID", "我的账号", 0), kbBtn("qa_i_his", "他的 OpenID", "他的openid")],
+  [kbBtn("qa_i_bot", "🤖 机器人ID", "机器人ID", 0)],
   BACK_ROW
 ]);
 
@@ -1526,6 +1571,16 @@ function Ce板块(n, gid) {
       ["关闭私聊问答", "关私聊问答"], ["开启私聊问答", "开私聊问答"],
     ])]),
     "",
+    分区("模糊问答 · 艾特消息（v1.6.0）"),
+    灰块([
+      `当前：**${板块是否开(n, gid, 键_模糊处理艾特) ? "处理" : "不处理"}**带 @ 的消息（默认处理）。`,
+      "关闭后带 @ 的消息不触发模糊 / 延时模糊 / 延时毫秒模糊问答，精准问答不受影响。",
+      蓝链([
+        ["关闭模糊问答艾特", "关闭模糊问答艾特"], ["开启模糊问答艾特", "开启模糊问答艾特"],
+        ["查看模糊问答艾特", "查看模糊问答艾特"],
+      ]),
+    ]),
+    "",
     灰块([蓝链([["查看板块开关", "查看状态"]])]),
     "",
     分区("说明"),
@@ -1570,6 +1625,13 @@ function Ce取ID(n) {
     "",
     分区("示例"),
     灰块([蓝链([["他的openid", "取 ID（再 @ 用户）"], ["我的账号", "取自己的 OpenID"]])]),
+    "",
+    分区("机器人 OpenID（v1.6.0）"),
+    灰块([
+      "发 `机器人ID` 并 @ 一个机器人，即可拿到它的 OpenID（多机器人同群时用来识别 @自己）。",
+      "拿到后填入网页控制台「机器人 OpenID」配置项。",
+      蓝链([["机器人ID", "取机器人ID（再 @ 机器人）"]]),
+    ]),
     "",
     页脚(),
   ].join("\n");
@@ -1623,6 +1685,7 @@ function Ce帮助(n) {
       "添加精准问答#问题#答案（完全一致才触发）",
       "添加模糊问答#关键词#答案（答案含关键词即触发）",
       "范围前缀：`全局` / `私聊` 放「问答」前，如 `添加全局精准问答#问#答`。",
+      "模糊问答开关：发 `关闭模糊问答艾特` 后，带 @ 的消息不触发模糊问答（默认处理，群主/管理员可设）。",
     ]),
     蓝链([["添加精准问答#你好#你好呀", "示例"], ["问答词列表#1", "查看词库"]]),
     "",
@@ -1652,6 +1715,7 @@ function Ce帮助(n) {
     分区("⑤ 取 ID / 复读（仅主人）"),
     灰块([
       "发 `他的openid` 并 @ 一人或多人 → 列出他们的 OpenID",
+      "发 `机器人ID` 并 @ 机器人 → 取机器人自身 OpenID（多机器人同群时填入控制台识别 @自己）",
       "发 `复读+内容` → 机器人只发原文，不加额外文字",
     ]),
     蓝链([["问答系统-取ID", "取 ID"], ["问答系统-复读", "复读"]]),
@@ -2149,6 +2213,46 @@ async function 处理群开关(n, e, t, r) {
 }
 
 /**
+ * 模糊问答「是否处理有艾特的消息」开关（v1.6.0）。
+ * 权限：主人 + 本群群主/管理员（B）；仅群聊；默认开。
+ * 关：带 @ 的消息不触发三种模糊问答（模糊 / 延时模糊 / 延时毫秒模糊），精准问答不受影响。
+ */
+async function 处理模糊艾特开关(n, e, t, r) {
+  const 关 = CMD_关模糊艾特.test(r);
+  const 开 = CMD_开模糊艾特.test(r);
+  const 查 = CMD_查模糊艾特.test(r);
+  if (!关 && !开 && !查) return false;
+  if (t.scope !== "group") {
+    await _(n, t, e, 反馈("范围限制", ["本开关仅支持在群聊中使用。"]));
+    return true;
+  }
+  if (!B(n, e)) {
+    await _(n, t, e, 反馈("权限不足", ["只有主人或本群群主 / 管理员才能操作此开关。"]));
+    return true;
+  }
+  // 防跨群泄露：拿不到群号就拒绝，绝不用 "unknown" 当键（否则所有异常事件共享同一开关）
+  const gid = S(e);
+  if (!gid) {
+    await _(n, t, e, 反馈("操作失败", ["无法定位本群，请稍后重试。"]));
+    return true;
+  }
+  if (查) {
+    const 当前 = 板块是否开(n, gid, 键_模糊处理艾特) ? "开启" : "关闭";
+    await _(n, t, e, 反馈("模糊问答 · 艾特消息", [`当前：**${当前}**（默认开启）。`, 蓝链([
+      [开 ? "✅ 已开启" : "开启模糊问答艾特", "开启模糊问答艾特"],
+      [关 ? "❌ 已关闭" : "关闭模糊问答艾特", "关闭模糊问答艾特"],
+    ])]));
+    return true;
+  }
+  if (开) 板块开(n, gid, 键_模糊处理艾特); else 板块关(n, gid, 键_模糊处理艾特);
+  await _(n, t, e, 反馈(开 ? "模糊问答艾特已开启" : "模糊问答艾特已关闭", [
+    `本群模糊问答处理带 @ 的消息已${开 ? "开启" : "关闭"}。`,
+    开 ? "带 @ 的消息会照常触发模糊问答。" : "带 @ 的消息不再触发模糊问答（精准问答与其他功能照常）。",
+  ]));
+  return true;
+}
+
+/**
  * 循环任务指令处理（v1.4.3）。返回 true 表示已消费该指令。
  * 权限：主人 + 本群群主/管理员（B）；仅群聊；发送全部走主动消息。
  */
@@ -2338,6 +2442,9 @@ async function We(n, e, t) {
   // 注意：关闭板块 = 该板块的问答「不回复」，管理指令照常可用，不在 We 这里拦截。
   if (await 处理板块开关(n, e, t, r)) return !0;
 
+  // ============ 模糊问答艾特开关（v1.6.0，本群、默认开、群主/管理员） ============
+  if (await 处理模糊艾特开关(n, e, t, r)) return !0;
+
   // ============ 循环任务（v1.4.3） ============
   if (await 处理循环指令(n, e, t, r, rRaw)) return !0;
 
@@ -2376,6 +2483,35 @@ async function We(n, e, t) {
     const 明细 = 人.map((x) => `${x.名 ? `**${x.名}** · ` : ""}${蓝链([[x.id, x.id]])}`);
     明细.push("", "提示：点上面的蓝色 OpenID 即可自动填入聊天栏，方便复制。", `共 **${人.length}** 位。`);
     await _(n, t, e, 反馈("被艾特用户的 OpenID", 明细));
+    return !0;
+  }
+
+  // ============ 取机器人自身 OpenID（仅主人，v1.6.0） ============
+  // 用途：多机器人同群时，填入 botOpenId 配置以识别「@的是不是我」。
+  if (CMD_机器人ID.test(r)) {
+    if (!P(n, e)) { await _(n, t, e, 反馈("权限不足", ["取机器人 ID 仅主人可用。"])); return !0; }
+    const 列 = Array.isArray(e?.mentions) ? e.mentions : [];
+    // 优先 is_you（官方：是否@的当前bot），其次 bot=true 的机器人条目
+    const 命中 = 列.filter((m) => m && m.is_you === true).concat(列.filter((m) => m && m.bot === true && m.is_you !== true));
+    const 见 = new Set();
+    const 机器人 = [];
+    for (const m of 命中) {
+      const id = R(m.member_openid || m.id || m.user_openid || m.union_openid);
+      if (id && !见.has(id)) { 见.add(id); 机器人.push({ id, 名: R(m.username || m.member_nickname || "") }); }
+    }
+    // ctx 里能读到的自身 ID 也列出来（若事件没带机器人条目）
+    const 自身 = R(getBotOpenId(n));
+    if (自身 && !见.has(自身)) 机器人.push({ id: 自身, 名: "宿主提供的机器人 ID" });
+    if (!机器人.length) {
+      await _(n, t, e, 反馈("取机器人 ID 失败", [
+        "没有识别到机器人。",
+        "请发「机器人ID」并 @ 一个机器人；或到网页控制台「机器人 OpenID」处查看宿主是否已提供。",
+      ]));
+      return !0;
+    }
+    const 明细 = 机器人.map((x) => `${x.名 ? `**${x.名}** · ` : ""}${蓝链([[x.id, x.id]])}`);
+    明细.push("", "点蓝色 ID 可自动填入聊天栏；把它填进网页控制台「机器人 OpenID」即可让机器人识别 @自己。", `共 **${机器人.length}** 个。`);
+    await _(n, t, e, 反馈("机器人 OpenID", 明细));
     return !0;
   }
 
@@ -2721,6 +2857,12 @@ async function Ye(n, e, t) {
     }
     if (开关群 && !板块是否开(n, 开关群, 板)) return !1; // 静默不回复
   }
+  // v1.6.0：模糊问答「是否有艾特」开关——关闭后，带 @ 的消息不触发模糊问答（含三种模糊类型）。
+  // 默认开（不做任何事）；只在本群生效；精准问答不受影响。
+  if (/模糊/.test(i.type)) {
+    const 开关群 = t.scope === "group" ? (S(e) || "") : "";
+    if (开关群 && 消息有艾特(e) && !板块是否开(n, 开关群, 键_模糊处理艾特)) return !1;
+  }
   // 回复模式（截图里的「纯文本 / 带艾特」）：单条答案后缀 > 范围模式 > 全局模式
   const atReply = i.at !== undefined ? i.at : getAtReplySetting(n, t);
   // 支持多个被艾特者：元数据里用英文逗号分隔，逐个生成官方 <qqbot-at-user> 标签
@@ -2777,7 +2919,7 @@ async function Ye(n, e, t) {
 
 const Ke = [
   { key: "ownerOpenId", type: "string", label: "固定操作者 OpenID", description: "唯一固定操作者，可以添加/删除其他主人；全局 / 私聊问答仅此 openid 或主人列表成员可改", default: "6E0B188704AC0611617425B687DB9034", placeholder: "6A511E72CB258111C323EBD3EE3A081B" },
-  { key: "botOpenId", type: "string", label: "机器人 OpenID（可选）", description: "填写后，问答列表的「测试问答」按钮会填入「@机器人 问题」格式；不填则只填问题文本，需手动 @ 机器人", default: "", placeholder: "例如：A1B2C3D4E5F6..." },
+  { key: "botOpenId", type: "string", label: "机器人 OpenID（可选）", description: "多机器人同群时必填：用于识别「@的是不是我」——填自己机器人的 OpenID 后，全量消息里 @别的机器人会自动静默不抢答。可用聊天指令「机器人ID」并@机器人获取。另：问答列表「测试问答」按钮也会填入@格式。", default: "", placeholder: "例如：A1B2C3D4E5F6..." },
   { key: "replyAtGlobal", type: "boolean", label: "全局回复带艾特", description: "全局默认是否带艾特，默认开启", default: true },
   { key: "replyAtPrivate", type: "boolean", label: "私聊回复带艾特", description: "私聊环境是否带艾特，默认开启", default: true }
 ], xe = Ke;
@@ -2853,6 +2995,8 @@ async function et(n, e) {
       if (!放行) return; // 完全静默：菜单 / 问答 / 指令 / 权限提示一律不输出
     }
   }
+  // v1.6.0：全量消息里若 @ 的是别的机器人 → 完全静默，避免多机器人抢答
+  try { if (!该我处理(n, e, t)) return; } catch { /* 判断异常时不拦截，维持现状 */ }
   // 缓存本群消息 ID（官方全量模式事件 id 可用于被动回复），供循环任务随机/优先使用
   try { if (t.scope === "group") 消息记录(n, e); } catch { /* 缓存失败不影响正常回复 */ }
   try {
