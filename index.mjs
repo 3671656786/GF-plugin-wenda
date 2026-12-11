@@ -40,7 +40,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.6.4";
+  return "1.6.5";
 }
 
 function getConfig(n) {
@@ -517,9 +517,31 @@ function 艾特标签(openid) {
 
 /** 只剥掉消息开头的「@机器人」标记（官方：content 已去除机器人前缀，兼容个别宿主未去除）；
  *  正文里的 @其他用户标记保留，交给答案解析处理。首尾只去换行/制表，不压缩内部空格。 */
-const 开头机器人艾特 = /^(?:<qqbot-at-user[^>]*>|<@!?[A-Za-z0-9_-]+>)[\s\u3000]*/i;
+// v1.6.5：官方全量消息 GROUP_MESSAGE_CREATE 的 content **不去除 @机器人前缀**，且 @标记
+// 可能出现在开头（带前导空格）、中间或末尾（如「问答系统<@机器人>」）。AT 事件则已去除。
+// 旧正则要求标记在串首，导致结尾/带空格的 @ 剥不掉 → 指令全不匹配、没反应。
+// 关键：只剥「@当前机器人自身」的标记，@其他人的标记必须保留（取被艾特者/答案艾特依赖它）。
+const 开头机器人艾特 = /^[\s\u3000]*(?:<qqbot-at-user[^>]*>|<@!?[A-Za-z0-9_-]+>)[\s\u3000]*/i;
+
+/** 从正文任意位置剥掉指向「当前机器人自身」的 @标记；保留 @其他人的标记。 */
+function 剥自身艾特(文, n) {
+  const 自身 = new Set();
+  const 配 = R(getBotOpenId(n));
+  if (配) 自身.add(配);
+  for (const m of (Array.isArray(n?.mentions) ? n.mentions : [])) {
+    if (m && m.is_you === true) { const id = R(m.member_openid || m.id || m.user_openid); if (id) 自身.add(id); }
+  }
+  if (!自身.size) return 文; // 不知道自身 ID → 不动，交回开头正则处理
+  let 结果 = String(文 ?? "")
+    .replace(/<qqbot-at-user[^>]*id=["']([^"']+)["'][^>]*>/gi, (全, id) => 自身.has(R(id)) ? "" : 全)
+    .replace(/<@!?([A-Za-z0-9_-]+)>/g, (全, id) => 自身.has(R(id)) ? "" : 全);
+  // 裸 @openid（无尖括号，个别客户端/引用场景）：仅当紧跟已知自身 ID 时剥掉，避免误伤 @普通用户名
+  for (const id of 自身) 结果 = 结果.replace(new RegExp(`@${id.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}`, 'g'), "");
+  return 结果;
+}
+
 function yn(n) {
-  return String(n.content ?? "")
+  return 剥自身艾特(String(n.content ?? ""), n)
     .replace(开头机器人艾特, "")
     .replace(/^[\r\n]+|[\r\n]+$/g, "");
 }
