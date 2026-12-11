@@ -40,7 +40,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.6.6";
+  return "1.6.7";
 }
 
 function getConfig(n) {
@@ -1864,13 +1864,13 @@ function 列表答案正文(raw) {
 // 问答列表项：问题用正常黑字，答案与操作放灰色引用块（星甲同款层次）
 async function ze(n, e, t, r) {
   if (!r.length) return "";
-  const botId = getBotOpenId(n);
-  const atPrefix = botId ? `<@!${botId}> ` : "";
+  // v1.6.7：测试问答按钮此前填入旧语法 <@!ID> 前缀，QQ 输入框不识别、原样显示成乱码文本
+  // （用户截图），且旧语法官方已标注即将弃用。全量消息下不带 @ 也能触发问答，故只填问题文本。
   let o = `${大标题(`${e}（${t}）`)}\n`;
   for (const i of r) {
     const 纯答案 = 列表答案正文(i.answer);
     const s = await An(n, 纯答案, 96);
-    const testBtn = kn(`${atPrefix}${i.question}`, "测试问答");
+    const testBtn = kn(i.question, "测试问答");
     o += `\n${分区(`${i.index}. ${i.question}`)}\n`;
     o += 灰块([s || Hn(纯答案), `删除：${kn(i.deleteFill, "删除")}　测试：${testBtn}`]) + "\n";
   }
@@ -2989,7 +2989,7 @@ async function Ye(n, e, t) {
 
 const Ke = [
   { key: "ownerOpenId", type: "string", label: "固定操作者 OpenID", description: "唯一固定操作者，可以添加/删除其他主人；全局 / 私聊问答仅此 openid 或主人列表成员可改", default: "6E0B188704AC0611617425B687DB9034", placeholder: "6A511E72CB258111C323EBD3EE3A081B" },
-  { key: "botOpenId", type: "string", label: "机器人 OpenID（可选）", description: "多机器人同群时必填：填你自己这个机器人的 OpenID（不是其他机器人的），用于识别「@的是不是我」——全量消息里 @别的机器人会自动静默不抢答。获取方法：群里发「机器人ID」并 @你自己这个机器人，结果中标 ✅ 的就是你的 ID；再用聊天指令「设置机器人ID#OpenID」写入（仅主人）。另：问答列表「测试问答」按钮也会填入@格式。", default: "", placeholder: "例如：A1B2C3D4E5F6..." },
+  { key: "botOpenId", type: "string", label: "机器人 OpenID（可选）", description: "多机器人同群时必填：填你自己这个机器人的 OpenID（不是其他机器人的），用于识别「@的是不是我」——全量消息里 @别的机器人会自动静默不抢答。获取方法：群里发「机器人ID」并 @你自己这个机器人，结果中标 ✅ 的就是你的 ID；再用聊天指令「设置机器人ID#OpenID」写入（仅主人）。", default: "", placeholder: "例如：A1B2C3D4E5F6..." },
   { key: "replyAtGlobal", type: "boolean", label: "全局回复带艾特", description: "全局默认是否带艾特，默认开启", default: true },
   { key: "replyAtPrivate", type: "boolean", label: "私聊回复带艾特", description: "私聊环境是否带艾特，默认开启", default: true }
 ], xe = Ke;
