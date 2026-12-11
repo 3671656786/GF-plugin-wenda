@@ -13,6 +13,71 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 const h = React.createElement;
 const 令牌键 = 'wenda-token';
 
+/* v1.6.2：把 Release 说明（Markdown）渲染成 React 元素——不用 innerHTML，避免 XSS。
+   支持：## 标题、- / * 列表、缩进子项、**加粗**、`代码`、普通段落。 */
+function 行内渲染(文, key前缀) {
+  const 片段 = [];
+  const 正则 = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let 上次 = 0, m, n = 0;
+  while ((m = 正则.exec(文)) !== null) {
+    if (m.index > 上次) 片段.push(文.slice(上次, m.index));
+    const t = m[0];
+    if (t.startsWith('**')) 片段.push(h('strong', { key: `${key前缀}-b${n}` }, t.slice(2, -2)));
+    else 片段.push(h('code', { key: `${key前缀}-c${n}` }, t.slice(1, -1)));
+    上次 = m.index + t.length;
+    n += 1;
+  }
+  if (上次 < 文.length) 片段.push(文.slice(上次));
+  return 片段.length ? 片段 : [文];
+}
+
+function 渲染公告(md) {
+  const 行 = String(md || '').split(/\r?\n/);
+  const 元素 = [];
+  let 序号 = 0;
+  for (const 原始 of 行) {
+    const k = `n${序号++}`;
+    const 文 = 原始.replace(/\s+$/, '');
+    if (!文.trim()) continue;
+    const 标题 = 文.match(/^#{1,4}\s+(.+)$/);
+    if (标题) { 元素.push(h('h4', { key: k }, 行内渲染(标题[1], k))); continue; }
+    const 项 = 文.match(/^(\s*)[-*+]\s+(.+)$/);
+    if (项) {
+      const 子 = 项[1].length > 0;
+      元素.push(h('div', { key: k, className: `note-li${子 ? ' note-sub' : ''}` },
+        h('span', { className: 'dot' }, '•'), h('span', null, 行内渲染(项[2], k))));
+      continue;
+    }
+    const 有序 = 文.match(/^(\s*)\d+[.、]\s*(.+)$/);
+    if (有序) {
+      元素.push(h('div', { key: k, className: 'note-li' },
+        h('span', { className: 'dot' }, '·'), h('span', null, 行内渲染(有序[2], k))));
+      continue;
+    }
+    元素.push(h('div', { key: k, className: 'note-line' }, 行内渲染(文, k)));
+  }
+  return 元素.length ? h('div', { className: 'notes' }, 元素) : h('div', { className: 'quote' }, '（无说明）');
+}
+
+/** 更新记录：从结果对象里提取关键字段展示，不再铺 JSON 原文 */
+function 渲染更新记录(结果) {
+  if (!结果 || typeof 结果 !== 'object') return h('div', { className: 'quote' }, '暂无更新记录。');
+  const 成功 = 结果.ok === true;
+  const 行 = [
+    h('div', { className: 'note-meta', key: 'meta' },
+      h('span', { className: `chip ${成功 ? 'ok' : 'fail'}` }, 成功 ? '✅ 更新成功' : '❌ 更新失败'),
+      结果.阶段 ? h('span', { className: 'chip' }, `阶段：${结果.阶段}`) : null,
+      结果.新版本 ? h('span', { className: 'chip group' }, `v${结果.新版本}`) : null,
+    ),
+  ];
+  if (结果.旧版本 && 结果.新版本) 行.push(h('div', { className: 'note-line', key: 'ver' }, `v${结果.旧版本} → v${结果.新版本}`));
+  const 原因 = 结果.原因 || 结果.错误 || 结果.源提示;
+  if (原因) 行.push(h('div', { className: 'quote', key: 'why', style: { marginTop: 8 } }, 原因));
+  if (结果.下载源) 行.push(h('div', { className: 'note-line', key: 'src', style: { marginTop: 6 } }, `下载源：${结果.下载源}${结果.换过源 ? '（已换源）' : ''}`));
+  if (结果.备份位置) 行.push(h('div', { className: 'note-line', key: 'bak' }, `备份：${结果.备份位置}`));
+  return h('div', null, 行);
+}
+
 const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#64748b;--accent:#0f766e;--accent-2:#0d9488;--accent-soft:rgba(15,118,110,.12);--ok:#059669;--warn:#b45309;--fail:#dc2626;--card:rgba(255,255,255,.52);--line:rgba(255,255,255,.42);--radius:16px;--radius-sm:10px;--font:"Manrope","PingFang SC","Microsoft YaHei",sans-serif;--mono:ui-monospace,Consolas,monospace;--sidebar-w:220px;--mobile-nav-h:4.25rem;--safe-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box;display:flex;min-height:100%;height:100%;max-height:none;overflow:hidden;color:var(--text);font-family:var(--font);font-size:13px;line-height:1.55;background:radial-gradient(900px 520px at 8% -6%,rgba(45,212,191,.28),transparent 55%),radial-gradient(780px 480px at 96% 4%,rgba(56,189,248,.2),transparent 52%),radial-gradient(640px 420px at 70% 110%,rgba(165,243,252,.18),transparent 50%),linear-gradient(155deg,#e0f2fe,#ecfeff 42%,#e0f7f4)}
 .qa-admin *,.qa-admin *:before,.qa-admin *:after{box-sizing:border-box}
 .qa-admin *{scrollbar-width:none}.qa-admin *::-webkit-scrollbar{display:none}
@@ -46,6 +111,17 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 .qa-admin .stat-card .hint{color:#94a3b8;font-size:12px}
 .qa-admin .panel h3{margin:0 0 12px;font-size:1.02rem;font-weight:700;color:#1e293b}
 .qa-admin .quote{color:var(--muted);background:#0f172a0d;border-left:3px solid var(--accent-2);padding:8px 10px;border-radius:0 8px 8px 0;font-size:12px;line-height:1.6}
+/* v1.6.2：更新公告 Markdown 渲染样式（结构化、不铺原文） */
+.qa-admin .notes{font-size:12px;line-height:1.65;color:#334155}
+.qa-admin .notes h4{margin:10px 0 4px;font-size:13px;font-weight:800;color:var(--heading)}
+.qa-admin .notes h4:first-child{margin-top:0}
+.qa-admin .notes .note-line{margin:2px 0}
+.qa-admin .notes .note-li{display:flex;gap:6px;margin:3px 0}
+.qa-admin .notes .note-li .dot{color:var(--accent-2);font-weight:800;flex:0 0 auto}
+.qa-admin .notes .note-sub{padding-left:18px;color:#64748b}
+.qa-admin .notes code{background:#0f172a12;border-radius:4px;padding:1px 5px;font-family:var(--mono);font-size:11px;color:#0f766e}
+.qa-admin .notes strong{font-weight:800;color:#1e293b}
+.qa-admin .note-meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
 .qa-admin .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
 .qa-admin .split{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;align-items:stretch}
 .qa-admin .split>.panel{display:flex;flex-direction:column;min-height:160px}
@@ -517,8 +593,10 @@ export default function WendaConsole(props) {
                 h('div', { className: 'quote', style: { marginTop: 8 } }, 进度.说明 || (进度.进行中 ? '正在更新…' : '')))
             : null,
           检查结果 ? h('div', { style: { marginTop: 10 } },
-            h('a', { href: 检查结果.页面, target: '_blank', rel: 'noreferrer' }, 检查结果.页面),
-            h('div', { className: 'quote', style: { marginTop: 8, maxHeight: 130, overflow: 'auto' } }, 检查结果.说明 || '（无说明）')
+            h('div', { className: 'note-meta' },
+              h('a', { href: 检查结果.页面, target: '_blank', rel: 'noreferrer' }, '查看 Release 页面 ↗'),
+              检查结果.资产大小 ? h('span', { className: 'chip' }, `包 ${检查结果.资产大小}`) : null),
+            h('div', { style: { marginTop: 8, maxHeight: 190, overflow: 'auto' } }, 渲染公告(检查结果.说明))
           ) : null
         ),
         h('div', { className: 'panel' },
@@ -544,7 +622,7 @@ export default function WendaConsole(props) {
         h('div', { className: 'panel' },
           h('h3', null, '📦 更新记录'),
           更新态 && 更新态.最后结果
-            ? h('div', { className: 'quote', style: { maxHeight: 150, overflow: 'auto' } }, JSON.stringify(更新态.最后结果, null, 2).slice(0, 3000))
+            ? h('div', { style: { maxHeight: 170, overflow: 'auto' } }, 渲染更新记录(更新态.最后结果))
             : h('div', { className: 'quote' }, '暂无更新记录。')
         )
       )
