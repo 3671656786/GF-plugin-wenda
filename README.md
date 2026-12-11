@@ -1,14 +1,18 @@
 # 问答系统 · 使用说明（QQ 官方机器人）
 
-![版本](https://img.shields.io/badge/version-1.6.1-blue)
+![版本](https://img.shields.io/badge/version-1.6.2-blue)
 
-> 版本：**1.6.1**  
+> 版本：**1.6.2**  
 > 插件目录：`GF-plugin-wenda`  
 > 显示名：问答系统  
 > 原作者：三个句号，二改作者：天道化逍遥  
 > 本插件走 **kakake GF 官方车道**，对接 QQ 开放平台机器人，**不是** OneBot / NapCat 野生协议。
 
 ---
+
+## 📢 v1.6.2 更新日志
+
+- ✅ 优化在线更新页公告显示：Release 说明由 Markdown 原文改为结构化渲染，更新记录由 JSON 原文改为关键字段展示。
 
 ## 📢 v1.6.1 更新日志
 
