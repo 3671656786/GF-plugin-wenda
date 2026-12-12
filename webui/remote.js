@@ -236,7 +236,50 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 .qa-login-root .login-card .btn:disabled{opacity:.5;cursor:not-allowed}
 .qa-login-root .toast{position:fixed;left:50%;top:max(16px,env(safe-area-inset-top,0px));transform:translate(-50%) translateY(-8px);z-index:90;background:#0b1220c7;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .22s,transform .22s;max-width:min(90vw,360px);text-align:center}
 .qa-login-root .toast.show{opacity:1;transform:translate(-50%) translateY(0)}
-.qa-login-root .toast.err{background:#7f1d1dc7}`;
+.qa-login-root .toast.err{background:#7f1d1dc7}
+
+/* ============ v1.6.10 桌面端 UI 重写（仅 ≥821px，手机端零影响） ============
+ * 设计原则（对齐星甲 3.4.x 控制台）：
+ *  1) 全部规则包在 @media(min-width:821px) 内——手机/平板竖屏的现有样式一字不动。
+ *  2) 滚动铁律不碰：桌面外壳 height:100%+overflow:hidden 保持，main 仍 flex:1+min-height:0+overflow:auto 内部滚动。
+ *  3) 作用域只在 .qa-admin 内，绝不影响宿主 html/body/#app。 */
+@media(min-width:821px){
+  /* 细滚动条（此前 scrollbar-width:none 全隐藏，用户看不出可滚） */
+  .qa-admin *{scrollbar-width:thin;scrollbar-color:rgba(100,116,139,.32) transparent}
+  .qa-admin ::-webkit-scrollbar{display:block;width:8px;height:8px}
+  .qa-admin ::-webkit-scrollbar-thumb{background:rgba(100,116,139,.28);border-radius:99px}
+  .qa-admin ::-webkit-scrollbar-track{background:transparent}
+  /* 字号与整体留白：13px → 14px，主区更宽松 */
+  .qa-admin{font-size:14px}
+  .qa-admin .main{padding:24px 28px 32px}
+  .qa-admin .page-title{font-size:1.5rem;letter-spacing:-.01em}
+  .qa-admin .page-sub{font-size:12.5px;margin-bottom:18px}
+  /* 侧栏：220 → 236px，更透亮的玻璃质感，滚动条独立 */
+  .qa-admin{--sidebar-w:236px}
+  .qa-admin .sidebar{padding:20px 14px;background:rgba(255,255,255,.42);border-right-color:rgba(255,255,255,.58);scrollbar-width:thin}
+  .qa-admin .brand{padding:6px 10px 20px;font-size:1.45rem}
+  .qa-admin .brand small{margin-top:7px;letter-spacing:.12em;color:rgba(71,85,105,.68)}
+  .qa-admin .nav-label{margin:12px 10px 4px;padding:0 4px 6px;color:rgba(71,85,105,.66);font-weight:800;letter-spacing:.12em;border-bottom:1px solid rgba(148,163,184,.26)}
+  /* 导航项：图标独立成块（DOM 里 icon 是第一个 span），更接近星甲 */
+  .qa-admin .nav-item{padding:10px 12px;margin-bottom:2px;border-radius:11px;font-size:13.5px;color:rgba(51,65,85,.92)}
+  .qa-admin .nav-item>span:first-child{flex:0 0 20px;width:20px;text-align:center;font-size:15px;line-height:1;opacity:.86}
+  .qa-admin .nav-item:hover{background:rgba(255,255,255,.62)}
+  .qa-admin .nav-item.active{background:rgba(20,184,166,.2);border-color:rgba(45,212,191,.5);color:#0f766e;box-shadow:0 4px 14px rgba(20,184,166,.16)}
+  /* 统计卡：固定 4 列 → 自适应 auto-fit，圆角/阴影精致化 */
+  .qa-admin .stats{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+  .qa-admin .stat-card,.qa-admin .panel{border-radius:15px;border-color:rgba(255,255,255,.62);box-shadow:0 10px 26px rgba(148,163,184,.18)}
+  .qa-admin .stat-card{padding:16px 18px;background:rgba(255,255,255,.56)}
+  .qa-admin .stat-card:hover{background:rgba(255,255,255,.68);transform:translateY(-2px);box-shadow:0 14px 30px rgba(148,163,184,.24)}
+  .qa-admin .stat-card .label{font-size:12.5px}
+  .qa-admin .stat-card .value{font-size:1.6rem}
+  .qa-admin .stat-card .hint{font-size:11.5px}
+  /* 面板标题、按钮、输入：字号与间距对齐新语言 */
+  .qa-admin .panel h3{font-size:14px;font-weight:800}
+  .qa-admin .btn{font-size:13.5px;padding:10px 15px}
+  .qa-admin input,.qa-admin select,.qa-admin textarea{font-size:13.5px}
+  .qa-admin .toolbar{padding:14px 16px;margin-bottom:16px}
+  .qa-admin .tablewrap{max-height:calc(100vh - 320px)}
+}`;
 
 function 注入样式() {
   if (document.getElementById('qa-admin-style')) return;
