@@ -40,7 +40,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.6.7";
+  return "1.6.8";
 }
 
 function getConfig(n) {
@@ -552,10 +552,20 @@ function yn(n) {
  * 当成被艾特者（现象：命中后只 @机器人自己，不是答案里设置的人）。
  * 优先级：答案正文里的 @标记 → event.mentions[] → 剥掉机器人头后的正文。
  */
-function 取被艾特者(n, 答案文本 = '') {
+/** 仅正文模式：循环任务的@只认「任务内容里明确写的@」，不看 event.mentions 兜底——
+ *  全量消息里 mentions 常带无关群友，会把他们误存进任务 mention，导致循环任务随机@群友。 */
+function 取被艾特者(n, 答案文本 = '', 仅正文 = false) {
   const 排除 = new Set();
   const 配置机器人 = R(getConfig(n).botOpenId);
   if (配置机器人) 排除.add(配置机器人);
+  // v1.6.8：@机器人自身标记可能出现在 content 任意位置（开头/末尾，全量消息不去前缀）。
+  // 旧逻辑只排除串首的@，导致末尾的@机器人被当成「被艾特者」存进循环任务 mention。
+  // 只排除「确认为机器人自身」的 ID（mentions.is_you / 配置 botOpenId），不能排除 content 里所有<@id>，
+  // 否则正文里真正 @ 的人也会被吃掉。
+  for (const m of (Array.isArray(n?.mentions) ? n.mentions : [])) {
+    if (m && m.is_you === true) { const id = R(m.member_openid || m.id || m.user_openid); if (id) 排除.add(id); }
+  }
+  // 头ID 保留（兼容没有 is_you 的宿主）：串首@的那个也算机器人自身
   const 头 = String(n?.content ?? '').match(/^(?:<qqbot-at-user[^>]*id=["']([^"']+)["'][^>]*>|<@!?([A-Za-z0-9_-]+)>)/i);
   const 头ID = R((头 && (头[1] || 头[2])) || '');
   if (头ID) 排除.add(头ID);
@@ -575,18 +585,20 @@ function 取被艾特者(n, 答案文本 = '') {
 
   // ① 答案正文里 @ 了谁（最准确：直接对应「设置的答案」）
   收标记(答案文本);
-  // ② 官方 mentions[]（群聊用 member_openid）
-  // v1.5.2：官方字段 bot=是否机器人、is_you=是否@的当前bot。
-  // 只跳过 is_you（当前机器人自己）；其他官方机器人 bot=true 也应识别（用户 @ 别的机器人取 ID）。
-  for (const m of (Array.isArray(n?.mentions) ? n.mentions : [])) {
-    if (!m || m.is_you === true) continue;
-    收(m.member_openid || m.user_openid || m.id || m.union_openid);
-  }
-  // ③ 兜底：剥掉开头机器人 @ 的正文，只看最后一个 # 之后的答案段
-  if (!结果.length) {
-    const 正 = String(n?.content ?? '').replace(开头机器人艾特, '');
-    const i = 正.lastIndexOf('#');
-    收标记(i >= 0 ? 正.slice(i + 1) : 正);
+  if (!仅正文) {
+    // ② 官方 mentions[]（群聊用 member_openid）
+    // v1.5.2：官方字段 bot=是否机器人、is_you=是否@的当前bot。
+    // 只跳过 is_you（当前机器人自己）；其他官方机器人 bot=true 也应识别（用户 @ 别的机器人取 ID）。
+    for (const m of (Array.isArray(n?.mentions) ? n.mentions : [])) {
+      if (!m || m.is_you === true) continue;
+      收(m.member_openid || m.user_openid || m.id || m.union_openid);
+    }
+    // ③ 兜底：剥掉开头机器人 @ 的正文，只看最后一个 # 之后的答案段
+    if (!结果.length) {
+      const 正 = String(n?.content ?? '').replace(开头机器人艾特, '');
+      const i = 正.lastIndexOf('#');
+      收标记(i >= 0 ? 正.slice(i + 1) : 正);
+    }
   }
   return 结果;
 }
@@ -2367,7 +2379,7 @@ async function 处理循环指令(n, e, t, r, rRaw) {
     const 校 = 循环校验间隔(加[1]);
     if (!校.ok) { await _(n, t, e, 反馈("添加失败", [校.reason])); return true; }
     const 内容原 = String(加[2] || "");
-    const 被艾特 = 取被艾特者(e, 内容原).join(",");
+    const 被艾特 = 取被艾特者(e, 内容原, true).join(",");
     const 内容 = 剥艾特标记(内容原);
     if (!内容.trim() && !被艾特) { await _(n, t, e, 反馈("添加失败", ["任务内容不能为空。"])); return true; }
     const 组 = 循环读组(n, gid) || { 开启: false, 通知: false, 组间隔: 60, 任务: [], 游标: 0, 下次: 0, 创建者: "" };
@@ -2401,7 +2413,7 @@ async function 处理循环指令(n, e, t, r, rRaw) {
     // 否则旧语法 <@id> 残留在正文，发送时 G循环 检测不到新语法 → 走纯文本 → @ 显示成文本失效。
     if (改文) {
       const 内容原 = String(改文[2] || "");
-      const 被艾特 = 取被艾特者(e, 内容原).join(",");
+      const 被艾特 = 取被艾特者(e, 内容原, true).join(",");
       const 内容 = 剥艾特标记(内容原);
       if (!内容.trim() && !被艾特) { await _(n, t, e, 反馈("设置失败", ["任务内容不能为空。"])); return true; }
       const 任务 = 组.任务[Number(id) - 1];
