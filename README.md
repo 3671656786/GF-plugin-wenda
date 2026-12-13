@@ -1,14 +1,46 @@
 # 问答系统 · 使用说明（QQ 官方机器人）
 
-![版本](https://img.shields.io/badge/version-1.6.10-blue)
+![版本](https://img.shields.io/badge/version-1.6.11-blue)
 
-> 版本：**1.6.10**  
+> 版本：**1.6.11**  
 > 插件目录：`GF-plugin-wenda`  
 > 显示名：问答系统  
 > 原作者：三个句号，二改作者：天道化逍遥  
 > 本插件走 **kakake GF 官方车道**，对接 QQ 开放平台机器人，**不是** OneBot / NapCat 野生协议。
 
 ---
+
+## 🌐 跨平台部署与迁移（Windows / Ubuntu 22）
+
+插件本体是**零第三方依赖的 ESM**，只用 Node 内置模块（`fs` / `path` / `http(s)` / `zlib`），
+代码层同时兼容 **Windows** 与 **Ubuntu 22.04**（及主流 Linux）：
+- 所有数据路径用 `path.join` / `path.sep` 拼接，不硬编码盘符或反斜杠；
+- 群号做路径安全化（`[\\/:*?"<>|]` → `_`），中文目录名（`问答系统`）两平台通用；
+- zip 解压全程用 `Buffer` + `inflateRawSync`，不调用任何外部命令；
+- 在线更新的安装源推导同时识别 `/` 与 `\`，并兼容 `plugins_two/<账号>/` 与 `plugins/` 两种结构；
+- 数据文件统一 UTF-8（无 BOM）写入。
+
+### 从 Windows 迁移到 Ubuntu（保留词库/设置）
+
+1. **先停机器人**，避免迁移过程中数据被写脏。
+2. 拷插件本体：把 Windows 的 `plugins/GF-plugin-wenda/` 整个目录拷到 Ubuntu 同款宿主
+   `plugins/GF-plugin-wenda/` 下（新机器可直接用在线更新安装，不必拷代码）。
+3. **拷玩家数据**：把 `data/<账号>/GF-plugin-wenda/` 整个目录拷到 Ubuntu 宿主的
+   `data/<同名账号>/GF-plugin-wenda/`。关键是保留里面的中文目录 `问答系统/`（含
+   `精准.json` / `群开关.json` / `板块开关/` / `循环任务/` / `延时队列/` 等），
+   以及根目录的 `update-config.json` / `update-status.json`（下载源与 GitHub Token 设置）。
+4. **账号目录名要一致**：数据是按 `data/<账号>/<插件ID>/` 隔离的，账号目录名变了就读不到旧数据。
+5. 权限：Ubuntu 上确保宿主进程对该目录有**读写**权限（`chown` 给运行宿主的用户），
+   否则词库写入、在线更新备份会失败。
+6. 启动后在群里发 `问答系统` 看菜单，再发 `版本` 确认版本；用 `问答词列表` 验证词库已迁移。
+
+> 迁移前建议在 Windows 端整目录备份一份；数据不可轻易撤销。
+
+---
+
+## 📢 v1.6.11 更新日志
+
+- ✅ 跨平台兼容加固：Windows / Ubuntu 22 双系统，路径规范化 + 迁移文档 + 10 项跨平台测试；功能无变化。
 
 ## 📢 v1.6.10 更新日志
 
