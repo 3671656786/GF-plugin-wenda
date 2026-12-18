@@ -281,7 +281,90 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
   .qa-admin input,.qa-admin select,.qa-admin textarea{font-size:13.5px}
   .qa-admin .toolbar{padding:14px 16px;margin-bottom:16px}
   .qa-admin .tablewrap{max-height:calc(100vh - 320px)}
-}`;
+
+/* ============================================================
+   v1.7.3 主题系统：4 套一键切换（温暖纸张 / 深海夜航 / 晨雾青竹 / 极简石墨）
+   ------------------------------------------------------------
+   作用域严格限定 .qa-admin[data-theme]，不碰宿主 html/body/:root。
+   OKLCH 感知均匀色彩 + hex 双声明兜底（老 webview 不认 oklch 时退 hex）。
+   只覆盖 token 与定点规则，不动 JS 与 HTML 结构，不动响应式断点。
+   ============================================================ */
+
+/* ---------- A 温暖纸张（默认）：暖白纸 · 墨色 · 森林青绿 ---------- */
+.qa-admin[data-theme="warm-paper"]{
+  --forest-50:oklch(97% 0.018 155);--forest-100:oklch(93% 0.035 155);--forest-200:oklch(86% 0.065 155);
+  --forest-300:oklch(76% 0.090 155);--forest-400:oklch(66% 0.105 155);--forest-500:oklch(56% 0.105 155);
+  --forest-600:oklch(48% 0.095 155);--forest-700:oklch(40% 0.080 155);--forest-800:oklch(33% 0.065 155);
+  --paper-0:oklch(99% 0.004 75);--paper-50:oklch(97.5% 0.008 75);--paper-100:oklch(95.5% 0.012 75);
+  --paper-200:oklch(91% 0.014 75);--paper-300:oklch(84% 0.016 75);--paper-600:oklch(45% 0.013 75);
+  --paper-800:oklch(27% 0.010 75);--paper-900:oklch(20% 0.008 75);
+  --qa-bg:#faf8f3;--qa-bg:var(--paper-50);
+  --qa-surface:#fff;--qa-surface:var(--paper-0);
+  --qa-surface-muted:#f5f1e8;--qa-surface-muted:var(--paper-100);
+  --qa-text:#292524;--qa-text:var(--paper-900);
+  --qa-text-muted:#78716c;--qa-text-muted:var(--paper-600);
+  --qa-border:#e7e5e4;--qa-border:var(--paper-200);
+  --qa-accent:#0f766e;--qa-accent:var(--forest-600);
+  --qa-accent-soft:#f0fdfa;--qa-accent-soft:var(--forest-50);
+  --qa-danger:#b91c1c;--qa-warn:#b45309;--qa-success:#047857;
+  --qa-font-display:'Songti SC','Noto Serif CJK SC',Georgia,serif;
+}
+/* ---------- B 深海夜航：深蓝灰 · 冷白 · 薄荷青 ---------- */
+.qa-admin[data-theme="deep-sea"]{
+  --qa-bg:#0f172a;--qa-surface:#1e293b;--qa-surface-muted:#172033;
+  --qa-text:#f8fafc;--qa-text-muted:#94a3b8;--qa-border:#334155;
+  --qa-accent:#2dd4bf;--qa-accent-soft:#134e4a;
+  --qa-danger:#f87171;--qa-warn:#fbbf24;--qa-success:#34d399;
+  --qa-font-display:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+}
+/* ---------- C 晨雾青竹：雾白 · 深墨绿 · 竹青 ---------- */
+.qa-admin[data-theme="bamboo"]{
+  --qa-bg:#f5f9f6;--qa-surface:#fff;--qa-surface-muted:#edf5ef;
+  --qa-text:#1c2b24;--qa-text-muted:#6b7f74;--qa-border:#dce9e0;
+  --qa-accent:#059669;--qa-accent-soft:#ecfdf5;
+  --qa-danger:#dc2626;--qa-warn:#b45309;--qa-success:#047857;
+  --qa-font-display:'Songti SC','Noto Serif CJK SC',Georgia,serif;
+}
+/* ---------- D 极简石墨：冷白 · 石墨 · 靛蓝 ---------- */
+.qa-admin[data-theme="graphite"]{
+  --qa-bg:#fafafa;--qa-surface:#fff;--qa-surface-muted:#f4f4f5;
+  --qa-text:#18181b;--qa-text-muted:#71717a;--qa-border:#e4e4e7;
+  --qa-accent:#4f46e5;--qa-accent-soft:#eef2ff;
+  --qa-danger:#dc2626;--qa-warn:#d97706;--qa-success:#059669;
+  --qa-font-display:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+}
+
+/* ---------- 主题应用：把 token 映射到真实组件（不碰响应式断点） ---------- */
+.qa-admin[data-theme]{background:var(--qa-bg);color:var(--qa-text)}
+.qa-admin[data-theme] .stat-card,.qa-admin[data-theme] .panel{
+  background:var(--qa-surface);border-color:var(--qa-border);color:var(--qa-text)}
+.qa-admin[data-theme] .stat-card .value,.qa-admin[data-theme] .page-title,
+.qa-admin[data-theme] .panel h3{color:var(--qa-accent)}
+.qa-admin[data-theme] .page-title,.qa-admin[data-theme] .panel h3{font-family:var(--qa-font-display)}
+.qa-admin[data-theme] .stat-card .label,.qa-admin[data-theme] .page-sub,
+.qa-admin[data-theme] .quote,.qa-admin[data-theme] .modal label{color:var(--qa-text-muted)}
+.qa-admin[data-theme] .btn-solid{background:var(--qa-accent);color:#fff}
+.qa-admin[data-theme] .btn-ghost{color:var(--qa-accent)}
+.qa-admin[data-theme] .chip{background:var(--qa-accent-soft);color:var(--qa-accent)}
+.qa-admin[data-theme] .modal{background:var(--qa-surface);color:var(--qa-text);border-color:var(--qa-border)}
+.qa-admin[data-theme] input,.qa-admin[data-theme] select,.qa-admin[data-theme] textarea{
+  background:var(--qa-surface);color:var(--qa-text);border-color:var(--qa-border)}
+.qa-admin[data-theme] .toolbar label{background:var(--qa-surface-muted);color:var(--qa-text)}
+.qa-admin[data-theme] tr:hover td{background:var(--qa-surface-muted)}
+/* 主题切换器 */
+.qa-admin .theme-picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}
+.qa-admin .theme-opt{display:flex;align-items:center;gap:9px;padding:11px 12px;border-radius:10px;border:1px solid var(--qa-border);background:var(--qa-surface);color:var(--qa-text);cursor:pointer;font:inherit;font-size:13px;font-weight:600;text-align:left;transition:border-color .2s,background .2s}
+.qa-admin .theme-opt:hover{border-color:var(--qa-accent)}
+.qa-admin .theme-opt.on{border-color:var(--qa-accent);background:var(--qa-accent-soft);box-shadow:0 0 0 1px var(--qa-accent) inset}
+.qa-admin .theme-dot{width:18px;height:18px;border-radius:6px;flex:0 0 18px;border:1px solid rgba(0,0,0,.1)}
+.qa-admin .theme-dot.warm-paper{background:linear-gradient(135deg,#faf8f3 50%,#0f766e 50%)}
+.qa-admin .theme-dot.deep-sea{background:linear-gradient(135deg,#0f172a 50%,#2dd4bf 50%)}
+.qa-admin .theme-dot.bamboo{background:linear-gradient(135deg,#f5f9f6 50%,#059669 50%)}
+.qa-admin .theme-dot.graphite{background:linear-gradient(135deg,#fafafa 50%,#4f46e5 50%)}
+.qa-admin .theme-sub{font-size:11px;color:var(--qa-text-muted);font-weight:400;margin-top:2px}
+@media(max-width:820px){.qa-admin .theme-picker{grid-template-columns:1fr 1fr}}
+@media(max-width:400px){.qa-admin .theme-picker{grid-template-columns:1fr}}
+`;
 
 function 注入样式() {
   if (document.getElementById('qa-admin-style')) return;
@@ -314,6 +397,9 @@ export default function WendaConsole(props) {
   const [忙, set忙] = useState(false);
   const [toast, setToast] = useState(null);
   const [页签, set页签] = useState('overview');
+  // v1.7.3：主题一键切换（4 套），持久化到 localStorage，默认「温暖纸张」
+  const [主题, set主题] = useState(() => { try { return localStorage.getItem('qa-theme') || 'warm-paper'; } catch { return 'warm-paper'; } });
+  useEffect(() => { try { localStorage.setItem('qa-theme', 主题); } catch {} }, [主题]);
   const [总览, set总览] = useState(null);
   const [问答, set问答] = useState(null);
   const [范围, set范围] = useState('');
@@ -578,6 +664,25 @@ export default function WendaConsole(props) {
         h('div', { className: 'row' }, h('span', { className: 'chip' }, '固定操作者'), h('code', null, (总览 && 总览.固定操作者) || '—')),
         h('div', { className: 'row' }, h('span', { className: 'chip' }, '下载源'), h('code', null, (总览 && 总览.下载源) || 'direct')),
         h('div', { className: 'quote', style: { marginTop: 12 } }, `仓库：${(总览 && 总览.仓库) || '3671656786/GF-plugin-wenda'}　发布页：${(总览 && 总览.发布页) || ''}`)
+      ),
+      // v1.7.3：外观主题一键切换（4 套，点选即生效并记住）
+      h('div', { className: 'panel', style: { marginTop: 14 } },
+        h('h3', null, '外观主题'),
+        h('div', { className: 'quote' }, '点选即切换，设置自动保存在本机。'),
+        h('div', { className: 'theme-picker' }, [
+          ['warm-paper', '温暖纸张', '暖白纸 · 森林青绿'],
+          ['deep-sea', '深海夜航', '深蓝灰 · 薄荷青'],
+          ['bamboo', '晨雾青竹', '雾白 · 竹青'],
+          ['graphite', '极简石墨', '冷白 · 靛蓝'],
+        ].map(([k, 名, 描述]) => h('button', {
+          key: k,
+          className: `theme-opt${主题 === k ? ' on' : ''}`,
+          onClick: () => set主题(k),
+          'aria-pressed': 主题 === k ? 'true' : 'false',
+        },
+          h('span', { className: `theme-dot ${k}` }),
+          h('span', null, h('span', null, 名), h('span', { className: 'theme-sub' }, 描述))
+        )))
       )
     );
   }
@@ -715,7 +820,7 @@ export default function WendaConsole(props) {
     );
   }
 
-  return h('div', { className: 'qa-admin' },
+  return h('div', { className: 'qa-admin', 'data-theme': 主题 },
     侧栏(),
     h('main', { className: 'main' },
       h('h1', { className: 'page-title' }, 页面标题),
