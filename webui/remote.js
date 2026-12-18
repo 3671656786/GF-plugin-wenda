@@ -368,11 +368,16 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 `;
 
 function 注入样式() {
-  if (document.getElementById('qa-admin-style')) return;
-  const s = document.createElement('style');
-  s.id = 'qa-admin-style';
-  s.textContent = CSS;
-  document.head.appendChild(s);
+  // v1.7.5：手机 QQ webview 长期存活，关闭控制台再打开时 document.head 里可能还残留
+  // 旧版本注入的 <style id="qa-admin-style">，旧逻辑直接 return 导致新版 CSS 永不生效
+  // （现象：版本号显示 v1.7.4 但样式还是旧版）。改为：始终用最新版 CSS 同步覆盖。
+  let s = document.getElementById('qa-admin-style');
+  if (!s) {
+    s = document.createElement('style');
+    s.id = 'qa-admin-style';
+    document.head.appendChild(s);
+  }
+  if (s.textContent !== CSS) s.textContent = CSS;
 }
 
 const 页签项 = [
