@@ -92,7 +92,7 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 .qa-admin .main{flex:1 1 auto;min-width:0;min-height:0;overflow:auto;padding:20px 22px 28px}
 .qa-admin .page-title{margin:0 0 4px;font-weight:800;font-size:1.45rem;color:var(--heading)}
 .qa-admin .page-sub{margin:0 0 16px;font-size:12px;color:var(--muted)}
-.qa-admin .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px;padding:12px;border-radius:12px;background:#fff3;border:1px solid rgba(255,255,255,.4);backdrop-filter:blur(8px);box-shadow:0 6px 18px #94a3b81f}
+.qa-admin .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px;padding:12px;border-radius:12px;background:#ffffffdb;border:1px solid #ffffff;box-shadow:0 6px 18px #94a3b81f}
 .qa-admin .toolbar label{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#1e293b;background:#ffffff38;border:1px solid rgba(255,255,255,.35);border-radius:10px;padding:6px 10px}
 .qa-admin .btn{font:inherit;font-size:13px;font-weight:600;border-radius:var(--radius-sm);padding:9px 13px;cursor:pointer;transition:background .2s,border-color .2s,color .2s,transform .15s}
 .qa-admin .btn:hover:not(:disabled){transform:translateY(-1px)}
@@ -103,7 +103,7 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 .qa-admin .btn-secondary{background:#fff3;border:1px solid rgba(255,255,255,.4);color:var(--text)}
 .qa-admin .btn-danger{background:#dc26261f;border:1px solid #dc262655;color:var(--fail)}
 .qa-admin .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:14px}
-.qa-admin .stat-card,.qa-admin .panel{background:#fff3;border:1px solid rgba(255,255,255,.4);border-radius:1rem;padding:16px;backdrop-filter:blur(16px);box-shadow:0 10px 28px #94a3b82e;transition:background .25s,transform .25s,box-shadow .25s}
+.qa-admin .stat-card,.qa-admin .panel{background:#ffffffdb;border:1px solid #ffffff;border-radius:1rem;padding:16px;box-shadow:0 10px 28px #94a3b82e;transition:background .25s,transform .25s,box-shadow .25s}
 .qa-admin .stat-card{background:#ffffff47;display:flex;flex-direction:column;gap:4px}
 .qa-admin .stat-card:hover{background:#ffffff5c;transform:translateY(-2px);box-shadow:0 14px 32px #94a3b83d}
 .qa-admin .stat-card .label{color:#475569;font-size:13px;font-weight:600}
@@ -145,8 +145,9 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 .qa-admin th{color:var(--muted);font-size:12px;font-weight:700;background:#ffffff1f;position:sticky;top:0;backdrop-filter:blur(8px)}
 .qa-admin tr:last-child td{border-bottom:0}
 .qa-admin .empty{padding:28px 16px;text-align:center;color:var(--muted);font-size:13px}
-.qa-admin .mask{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px;background:#0f172a47;backdrop-filter:blur(4px)}
-.qa-admin .modal{width:min(620px,96vw);max-height:88vh;overflow:auto;border-radius:16px;border:1px solid rgba(255,255,255,.45);background:#ffffffd1;backdrop-filter:blur(18px);box-shadow:0 18px 40px #0f172a2e;padding:20px}
+/* v1.7.1：弹窗改实底白卡——旧的 blur(4px) 遮罩 + 82% 透明弹窗让文字发虚、对比度低 */
+.qa-admin .mask{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px;background:#0f172a66}
+.qa-admin .modal{width:min(620px,96vw);max-height:88vh;overflow:auto;border-radius:16px;border:1px solid #e2e8f0;background:#fff;box-shadow:0 18px 40px #0f172a33;padding:20px;color:var(--text)}
 .qa-admin .modal h3{margin:0 0 14px;font-size:1.05rem;color:var(--heading)}
 .qa-admin .modal label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px;font-weight:600}
 .qa-admin .toast{position:fixed;left:50%;top:max(16px,env(safe-area-inset-top,0px));transform:translate(-50%) translateY(-8px);z-index:90;background:#0b1220c7;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .22s,transform .22s;max-width:min(90vw,360px);text-align:center;backdrop-filter:blur(12px)}
@@ -465,11 +466,13 @@ export default function WendaConsole(props) {
 
   async function 保存问答() {
     if (!编辑) return;
+    // v1.7.1：改了位置必须在 执行() 外层算——它在回调内用 const 声明时，
+    // 执行(..., 改了位置 ? ...) 的第二个参数在回调外引用会抛 ReferenceError（新增问答保存失败）。
+    const 改了位置 = !!编辑._old && (
+      编辑.scope !== 编辑._oldScope || 编辑.type !== 编辑._oldType || 编辑.question !== 编辑._old
+    );
     await 执行(async () => {
       // 编辑时若改了 范围 / 类型 / 问题（即条目的「位置」），先移动（删旧再写新），避免变成复制
-      const 改了位置 = 编辑._old && (
-        编辑.scope !== 编辑._oldScope || 编辑.type !== 编辑._oldType || 编辑.question !== 编辑._old
-      );
       if (改了位置) {
         await api('/qa/move', 'POST', {
           fromScope: 编辑._oldScope, fromType: 编辑._oldType, fromQuestion: 编辑._old,
@@ -727,7 +730,9 @@ export default function WendaConsole(props) {
     编辑 ? h('div', { className: 'mask', onClick: () => set编辑(null) },
       h('div', { className: 'modal', onClick: e => e.stopPropagation() },
         h('h3', null, 编辑._old ? '编辑问答' : '新增问答'),
-        h('label', null, '范围'), h('input', { value: 编辑.scope || '', placeholder: '全局 / 私聊 / 群号', style: { width: '100%' }, onChange: e => set编辑({ ...编辑, scope: e.target.value }) }),
+        // v1.7.1：范围改为下拉（用户要求，避免手填群号出错）；选项来自 问答.范围（后端恒返回完整列表）
+        h('label', null, '范围'), h('select', { value: 编辑.scope || '', style: { width: '100%' }, onChange: e => set编辑({ ...编辑, scope: e.target.value }) },
+          (Array.from(new Set([编辑.scope, ...((问答 && 问答.范围) || []), '全局', '私聊'])).filter(Boolean)).map(x => h('option', { key: x, value: x }, x))),
         h('label', null, '类型'), h('select', { value: 编辑.type, onChange: e => set编辑({ ...编辑, type: e.target.value }) }, 类型选项.map(x => h('option', { key: x, value: x }, x))),
         h('label', null, '问题'), h('input', { value: 编辑.question, style: { width: '100%' }, onChange: e => set编辑({ ...编辑, question: e.target.value }) }),
         h('label', null, '答案（支持 [img:文件名]）'), h('textarea', { value: 编辑.answer, onChange: e => set编辑({ ...编辑, answer: e.target.value }) }),

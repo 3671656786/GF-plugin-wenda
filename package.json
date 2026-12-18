@@ -1,13 +1,14 @@
 {
   "name": "GF-plugin-wenda",
   "plugin": "问答系统",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "type": "module",
   "main": "index.mjs",
   "webuiModule": "webui/remote.js",
   "description": "QQ 官方机器人问答：本群 / 全局 / 私聊，精准与模糊；答案支持文字与图片；指令支持 / 前缀；网页控制台管理问答、在线更新并验证官方签名",
   "author": "天道化逍遥",
   "license": "MIT",
+  "homepage": "https://github.com/3671656786/GF-plugin-wenda",
   "keywords": [
     "kakake",
     "gf",
