@@ -353,7 +353,8 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 .qa-admin[data-theme] tr:hover td{background:var(--qa-surface-muted)}
 /* 主题切换器 */
 .qa-admin .theme-picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}
-.qa-admin .theme-opt{display:flex;align-items:center;gap:9px;padding:11px 12px;border-radius:10px;border:1px solid var(--qa-border);background:var(--qa-surface);color:var(--qa-text);cursor:pointer;font:inherit;font-size:13px;font-weight:600;text-align:left;transition:border-color .2s,background .2s}
+.qa-admin .theme-opt{display:flex;align-items:center;gap:9px;padding:11px 12px;border-radius:10px;border:1px solid var(--qa-border);background:var(--qa-surface);color:var(--qa-text);cursor:pointer;font:inherit;font-size:13px;font-weight:600;text-align:left;transition:border-color .2s,background .2s;min-width:0}
+.qa-admin .theme-opt>span:last-child{min-width:0;flex:1;display:flex;flex-direction:column;gap:0}
 .qa-admin .theme-opt:hover{border-color:var(--qa-accent)}
 .qa-admin .theme-opt.on{border-color:var(--qa-accent);background:var(--qa-accent-soft);box-shadow:0 0 0 1px var(--qa-accent) inset}
 .qa-admin .theme-dot{width:18px;height:18px;border-radius:6px;flex:0 0 18px;border:1px solid rgba(0,0,0,.1)}
@@ -362,8 +363,8 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 .qa-admin .theme-dot.bamboo{background:linear-gradient(135deg,#f5f9f6 50%,#059669 50%)}
 .qa-admin .theme-dot.graphite{background:linear-gradient(135deg,#fafafa 50%,#4f46e5 50%)}
 .qa-admin .theme-sub{font-size:11px;color:var(--qa-text-muted);font-weight:400;margin-top:2px}
-@media(max-width:820px){.qa-admin .theme-picker{grid-template-columns:1fr 1fr}}
-@media(max-width:400px){.qa-admin .theme-picker{grid-template-columns:1fr}}
+@media(max-width:820px){.qa-admin .theme-picker{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:400px){.qa-admin .theme-picker{grid-template-columns:minmax(0,1fr)}}
 `;
 
 function 注入样式() {
