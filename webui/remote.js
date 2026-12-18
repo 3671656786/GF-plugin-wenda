@@ -146,7 +146,8 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 .qa-admin tr:last-child td{border-bottom:0}
 .qa-admin .empty{padding:28px 16px;text-align:center;color:var(--muted);font-size:13px}
 /* v1.7.1：弹窗改实底白卡——旧的 blur(4px) 遮罩 + 82% 透明弹窗让文字发虚、对比度低 */
-.qa-admin .mask{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px;background:#0f172a66}
+/* v1.7.2：遮罩加深（#0f172a66→#0f172a9e，约 40%→62%），弹窗白卡与背景明度拉开，层次清晰 */
+.qa-admin .mask{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px;background:#0f172a9e}
 .qa-admin .modal{width:min(620px,96vw);max-height:88vh;overflow:auto;border-radius:16px;border:1px solid #e2e8f0;background:#fff;box-shadow:0 18px 40px #0f172a33;padding:20px;color:var(--text)}
 .qa-admin .modal h3{margin:0 0 14px;font-size:1.05rem;color:var(--heading)}
 .qa-admin .modal label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px;font-weight:600}
