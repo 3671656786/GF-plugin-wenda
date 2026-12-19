@@ -320,8 +320,8 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 /* ---------- C 晨雾青竹：雾白 · 深墨绿 · 竹青 ---------- */
 .qa-admin[data-theme="bamboo"]{
   --qa-bg:#f5f9f6;--qa-surface:#fff;--qa-surface-muted:#edf5ef;
-  --qa-text:#1c2b24;--qa-text-muted:#6b7f74;--qa-border:#dce9e0;
-  --qa-accent:#059669;--qa-accent-soft:#ecfdf5;
+  --qa-text:#1c2b24;--qa-text-muted:#5a6f63;--qa-border:#dce9e0;
+  --qa-accent:#047857;--qa-accent-soft:#ecfdf5;
   --qa-danger:#dc2626;--qa-warn:#b45309;--qa-success:#047857;
   --qa-font-display:'Songti SC','Noto Serif CJK SC',Georgia,serif;
 }
@@ -330,7 +330,7 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
   --qa-bg:#fafafa;--qa-surface:#fff;--qa-surface-muted:#f4f4f5;
   --qa-text:#18181b;--qa-text-muted:#71717a;--qa-border:#e4e4e7;
   --qa-accent:#4f46e5;--qa-accent-soft:#eef2ff;
-  --qa-danger:#dc2626;--qa-warn:#d97706;--qa-success:#059669;
+  --qa-danger:#dc2626;--qa-warn:#b45309;--qa-success:#047857;
   --qa-font-display:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
 }
 
@@ -360,7 +360,7 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 .qa-admin .theme-dot{width:18px;height:18px;border-radius:6px;flex:0 0 18px;border:1px solid rgba(0,0,0,.1)}
 .qa-admin .theme-dot.warm-paper{background:linear-gradient(135deg,#faf8f3 50%,#0f766e 50%)}
 .qa-admin .theme-dot.deep-sea{background:linear-gradient(135deg,#0f172a 50%,#2dd4bf 50%)}
-.qa-admin .theme-dot.bamboo{background:linear-gradient(135deg,#f5f9f6 50%,#059669 50%)}
+.qa-admin .theme-dot.bamboo{background:linear-gradient(135deg,#f5f9f6 50%,#047857 50%)}
 .qa-admin .theme-dot.graphite{background:linear-gradient(135deg,#fafafa 50%,#4f46e5 50%)}
 .qa-admin .theme-sub{font-size:11px;color:var(--qa-text-muted);font-weight:400;margin-top:2px}
 @media(max-width:820px){.qa-admin .theme-picker{grid-template-columns:minmax(0,1fr)}}
