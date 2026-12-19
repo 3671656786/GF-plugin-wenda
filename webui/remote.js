@@ -351,6 +351,18 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
   background:var(--qa-surface);color:var(--qa-text);border-color:var(--qa-border)}
 .qa-admin[data-theme] .toolbar label{background:var(--qa-surface-muted);color:var(--qa-text)}
 .qa-admin[data-theme] tr:hover td{background:var(--qa-surface-muted)}
+/* v1.7.7：补全之前遗漏的硬编码色映射（深色主题下这些原本是深色字，会看不清） */
+.qa-admin[data-theme] .modal h3{color:var(--qa-text)}
+.qa-admin[data-theme] .stat-card .hint{color:var(--qa-text-muted)}
+.qa-admin[data-theme] .notes{color:var(--qa-text)}
+.qa-admin[data-theme] .notes h4,.qa-admin[data-theme] .notes strong{color:var(--qa-text)}
+.qa-admin[data-theme] .notes .note-sub{color:var(--qa-text-muted)}
+.qa-admin[data-theme] .notes code{color:var(--qa-accent);background:var(--qa-surface-muted)}
+.qa-admin[data-theme] .note-meta{color:var(--qa-text-muted)}
+.qa-admin[data-theme] .brand small,.qa-admin[data-theme] .nav-label{color:var(--qa-text-muted)}
+.qa-admin[data-theme] .btn-secondary{background:var(--qa-surface);border-color:var(--qa-border);color:var(--qa-text)}
+.qa-admin[data-theme] .btn-danger{color:var(--qa-danger)}
+.qa-admin[data-theme] .move-note b{color:var(--qa-accent)}
 /* 主题切换器 */
 .qa-admin .theme-picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}
 .qa-admin .theme-opt{display:flex;align-items:center;gap:9px;padding:11px 12px;border-radius:10px;border:1px solid var(--qa-border);background:var(--qa-surface);color:var(--qa-text);cursor:pointer;font:inherit;font-size:13px;font-weight:600;text-align:left;transition:border-color .2s,background .2s;min-width:0}
@@ -365,6 +377,20 @@ const CSS = `.qa-admin{--ink:#0b1220;--text:#0f172a;--heading:#1e293b;--muted:#6
 .qa-admin .theme-sub{font-size:11px;color:var(--qa-text-muted);font-weight:400;margin-top:2px}
 @media(max-width:820px){.qa-admin .theme-picker{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:400px){.qa-admin .theme-picker{grid-template-columns:minmax(0,1fr)}}
+
+/* ============ v1.7.7：手机端主题完整适配 ============
+   手机段(177-229行)有硬编码白玻璃(#ffffff47)/固定灰字(#64748b)，
+   深色主题下会变成"白玻璃 TabBar + 深色字",对比度崩坏。
+   此块放在 CSS 末尾靠层叠覆盖，只改颜色 token 映射，不动任何布局/滚动规则。 */
+@media(max-width:820px){
+  .qa-admin[data-theme] .mobile-tabbar{background:var(--qa-surface);border-color:var(--qa-border);box-shadow:0 8px 24px #0f172a24;backdrop-filter:none}
+  .qa-admin[data-theme] .mobile-tab{color:var(--qa-text-muted)}
+  .qa-admin[data-theme] .mobile-tab.active{color:var(--qa-accent);background:var(--qa-accent-soft);border-color:var(--qa-border)}
+  .qa-admin[data-theme] tr{background:var(--qa-surface);border-color:var(--qa-border);box-shadow:0 2px 10px #0f172a0d}
+  .qa-admin[data-theme] td::before{color:var(--qa-text-muted)}
+  .qa-admin[data-theme] .toolbar{background:var(--qa-surface);border-color:var(--qa-border)}
+  .qa-admin[data-theme] .toolbar label{background:var(--qa-surface-muted);border-color:var(--qa-border)}
+}
 `;
 
 function 注入样式() {
