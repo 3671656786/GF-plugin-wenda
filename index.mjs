@@ -40,7 +40,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.7.7";
+  return "1.7.8";
 }
 
 function getConfig(n) {
@@ -2694,10 +2694,10 @@ async function We(n, e, t) {
 
   if (r === "我的账号") {
     const openid = j(e);
-    if (!openid) { await G(n, t, "无法获取你的 OpenID，请稍后再试。"); return true; }
-    // v1.5.2：openid 用蓝字按钮，点击自动填入聊天栏
-    const content = `${ke(e)}\n${反馈("我的 OpenID", [`点下面蓝色文字可复制：`, 蓝链([[openid, openid]])])}${耗时后缀()}`;
-    await G(n, t, content);
+    if (!openid) { await _(n, t, e, "无法获取你的 OpenID，请稍后再试。"); return true; }
+    // v1.7.8：改走 _()→tn() 标准路径——tn() 在 C2C 私聊下自动去掉 @标签。
+    // 旧代码手动拼 ke(e)（<qqbot-at-user>），私聊不支持 @用户，导致发送被拒/静默。
+    await _(n, t, e, 反馈("我的 OpenID", [`点下面蓝色文字可复制：`, 蓝链([[openid, openid]])]));
     return true;
   }
 
@@ -2952,13 +2952,17 @@ async function Ye(n, e, t) {
   const 艾特串 = 被艾特组.map(艾特标签).filter(Boolean).join(' ');
 
   let prefix = "";
-  if (艾特串) {
-    // 答案中带被艾特用户时：
-    //  · 回复模式=纯文本 → 只艾特答案里的那些人（全部）
-    //  · 回复模式=带艾特 → 同时艾特触发者 + 答案里的所有人
-    prefix = atReply ? `${ke(e)} ${艾特串}`.trim() : 艾特串;
-  } else if (atReply) {
-    prefix = `${ke(e)}`;
+  // v1.7.8：官方明确 C2C 私聊不支持 <qqbot-at-user>（HTTP 400 code 40034106）。
+  // 私聊下 prefix 一律留空——@触发者、@被艾特者都不能带，答案正文照常发送。
+  if (t.scope !== "c2c") {
+    if (艾特串) {
+      // 答案中带被艾特用户时：
+      //  · 回复模式=纯文本 → 只艾特答案里的那些人（全部）
+      //  · 回复模式=带艾特 → 同时艾特触发者 + 答案里的所有人
+      prefix = atReply ? `${ke(e)} ${艾特串}`.trim() : 艾特串;
+    } else if (atReply) {
+      prefix = `${ke(e)}`;
+    }
   }
   // 多答案延时问答：每条答案单独一条消息（被动回复 msg_seq 1..N，最多 5 条）。
   // v1.4.8：等待不再阻塞 plugin_onmessage（宿主 30 秒硬超时），改为落盘后台队列。
