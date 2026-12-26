@@ -41,7 +41,7 @@ function 本插件版本(n) {
     }
   } catch {}
   try { return R(JSON.parse(w.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version); } catch {}
-  return "1.8.0";
+  return "1.8.1";
 }
 
 function getConfig(n) {
@@ -1772,7 +1772,7 @@ function Ce帮助(n) {
       "添加精准问答#问题#答案（完全一致才触发）",
       "添加模糊问答#关键词#答案（答案含关键词即触发）",
       "添加自由问答#问题#答案（以问题开头即触发，把剩余文字拼到答案后；支持群聊和全局，也支持私聊）",
-      "自由问答不受回复模式控制：答案里有 @ 就艾特指定的人，没有就普通消息输出。",
+      "自由问答受回复设置控制：带艾特模式会艾特触发者 + 答案里指定的人，纯文本模式只艾特答案里指定的人（与精准/模糊一致）。",
       "范围前缀：`全局` / `私聊` 放「问答」前，如 `添加全局精准问答#问#答`。",
       "模糊问答开关：发 `关闭模糊问答艾特` 后，带 @ 的消息不触发模糊问答（默认处理，群主/管理员可设）。",
       "复读开关：`关闭复读` / `开启复读` / `查看复读`（默认开、本群隔离、仅主人）。",
@@ -1985,7 +1985,7 @@ async function fn(n, e, t, r, o, i, s, c, delay = 0, atOverride = undefined) {
     const 明细 = [`**问：** ${s}`, `**答：** ${p}`];
     if (delay > 0) 明细.push(`**延迟：** ${delay} 秒`);
     if (fileSuffix === "自由") {
-      明细.push("**说明：** 此问答设置支持群聊和全局；以问题开头即触发，剩余文字拼在答案后。答案含 @ 才艾特指定的人，否则普通消息输出（不受回复模式控制）。");
+      明细.push("**说明：** 此问答设置支持群聊和全局；以问题开头即触发，剩余文字拼在答案后。回复艾特遵循当前回复设置（与精准/模糊一致）。");
     } else {
       明细.push(`**回复模式：** ${at === undefined ? "使用默认" : (at ? "艾特" : "纯文本")}`);
     }
@@ -2011,7 +2011,7 @@ async function fnMs(n, e, t, r, o, i, s, c, delayMs = 0, atOverride = undefined)
     const 明细 = [`**问：** ${s}`, `**答：** ${p}`];
     if (delayMs > 0) 明细.push(`**延迟：** ${delayMs} 毫秒`);
     if (fileSuffix === "自由") {
-      明细.push("**说明：** 此问答设置支持群聊和全局；以问题开头即触发，剩余文字拼在答案后。答案含 @ 才艾特指定的人，否则普通消息输出（不受回复模式控制）。");
+      明细.push("**说明：** 此问答设置支持群聊和全局；以问题开头即触发，剩余文字拼在答案后。回复艾特遵循当前回复设置（与精准/模糊一致）。");
     } else {
       明细.push(`**回复模式：** ${at === undefined ? "使用默认" : (at ? "艾特" : "纯文本")}`);
     }
@@ -3079,9 +3079,8 @@ async function Ye(n, e, t) {
     if (开关群 && 消息有艾特(e) && !板块是否开(n, 开关群, 键_模糊处理艾特)) return !1;
   }
   // 回复模式（截图里的「纯文本 / 带艾特」）：单条答案后缀 > 范围模式 > 全局模式
-  // v1.8.0：自由问答不受回复模式控制——只看答案本身有没有 @：有就@指定的人，没有就普通消息输出。
-  const 是自由 = i.type === "自由";
-  const atReply = 是自由 ? false : (i.at !== undefined ? i.at : getAtReplySetting(n, t));
+  // v1.8.1：自由问答改为受回复设置控制，与精准/模糊一致（不再特殊豁免）。
+  const atReply = i.at !== undefined ? i.at : getAtReplySetting(n, t);
   // 支持多个被艾特者：元数据里用英文逗号分隔，逐个生成官方 <qqbot-at-user> 标签
   const 被艾特组 = String(i.mention || '').split(',').map((x) => R(x)).filter(Boolean);
   const 艾特串 = 被艾特组.map(艾特标签).filter(Boolean).join(' ');
@@ -3090,9 +3089,7 @@ async function Ye(n, e, t) {
   // v1.7.8：官方明确 C2C 私聊不支持 <qqbot-at-user>（HTTP 400 code 40034106）。
   // 私聊下 prefix 一律留空——@触发者、@被艾特者都不能带，答案正文照常发送。
   if (t.scope !== "c2c") {
-    if (是自由) {
-      prefix = 艾特串; // 只渲染答案里明确写的 @，不加 @触发者、不看回复模式
-    } else if (艾特串) {
+    if (艾特串) {
       // 答案中带被艾特用户时：
       //  · 回复模式=纯文本 → 只艾特答案里的那些人（全部）
       //  · 回复模式=带艾特 → 同时艾特触发者 + 答案里的所有人
@@ -3113,7 +3110,7 @@ async function Ye(n, e, t) {
     const 条目 = 答案组.map((答案, k) => {
       时刻 += (k === 0 ? i.delay : i.gap);
       let 文本 = 答案;
-      if ((atReply || 是自由) && k === 答案组.length - 1) 文本 += 耗时后缀();
+      if (atReply && k === 答案组.length - 1) 文本 += 耗时后缀();
       return { 片段: v(文本), 发送时间: 时刻, 序号: k + 1 };
     });
     延时入队(n, {
@@ -3132,7 +3129,7 @@ async function Ye(n, e, t) {
   let 全部消息 = [];
   for (let k = 0; k < 答案组.length; k += 1) {
     let 文本 = 答案组[k];
-    if ((atReply || 是自由) && k === 答案组.length - 1) 文本 += 耗时后缀();
+    if (atReply && k === 答案组.length - 1) 文本 += 耗时后缀();
     const 发 = await we(n, t, v(文本), prefix);
     全部消息 = 全部消息.concat(发);
   }
