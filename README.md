@@ -1,6 +1,6 @@
 # 问答系统 · 使用说明（QQ 官方机器人）
 
-![版本](https://img.shields.io/badge/version-1.7.9-blue)
+![版本](https://img.shields.io/badge/version-1.8.0-blue)
 
 > 版本：**1.7.3**  
 > 插件目录：`GF-plugin-wenda`  
